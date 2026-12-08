@@ -1,0 +1,21 @@
+# Flutter and Dart generated files
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/ephemeral/
+**/macos/Flutter/Generated.xcconfig
+**/macos/Flutter/flutter_export_environment.sh
+**/macos/Flutter/ephemeral/
+
+# Local machine configuration
+/pawlie_app/android/local.properties
+
+# Runtime uploads
+/pawlie_api/uploads/*
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
