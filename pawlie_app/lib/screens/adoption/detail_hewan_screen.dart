@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../auth/login_screen.dart';
+import '../visit/jadwal_kunjungan_screen.dart';
 
 class DetailHewanScreen extends StatefulWidget {
   final Map<String, dynamic> pet;
   final bool isGuest;
+  final int? userId;
 
   const DetailHewanScreen({
     super.key,
     required this.pet,
     required this.isGuest,
+    this.userId,
   });
 
   @override
@@ -537,10 +540,13 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                                 builder: (_) => const LoginScreen()),
                           );
                         } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Pengajuan kunjungan untuk $nama siap dikirim ke db_pawlie',
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => JadwalKunjunganScreen(
+                                initialPet: widget.pet,
+                                userId: widget.userId,
+                                initialVisitType: 'Survei Adopsi',
                               ),
                             ),
                           );
@@ -556,7 +562,7 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                       child: Text(
                         widget.isGuest
                             ? 'Masuk untuk Jadwalkan Kunjungan'
-                            : 'Jadwalkan Kunjungan & Adopsi',
+                            : 'Jadwalkan Survei Adopsi',
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,

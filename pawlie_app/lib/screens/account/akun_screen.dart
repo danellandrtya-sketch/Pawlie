@@ -4,19 +4,13 @@ import '../../models/user_session.dart';
 import '../auth/login_screen.dart';
 import '../auth/register_screen.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../adoption/pengajuan_adopsi_screen.dart';
+import 'aktivitas_screen.dart';
 
 class AkunScreen extends StatelessWidget {
   final UserSession user;
 
   const AkunScreen({super.key, required this.user});
-
-  void _showComingSoon(BuildContext context, String label) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Fitur $label siap dihubungkan ke db_pawlie'),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,28 +164,88 @@ class AkunScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               _AccountMenuTile(
+                icon: Icons.volunteer_activism_outlined,
+                title: 'Proses Adopsi',
+                subtitle:
+                    'Lanjutkan pengajuan, pembayaran ongkir, dan sertifikat',
+                onTap: () {
+                  final userId = user.id;
+                  if (userId == null || userId <= 0) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content:
+                            Text('Silakan masuk untuk melihat proses adopsi.'),
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PengajuanAdopsiScreen(userId: userId),
+                    ),
+                  );
+                },
+              ),
+              _AccountMenuTile(
                 icon: Icons.event_available_outlined,
                 title: 'Riwayat Kunjungan Shelter',
                 subtitle: 'Jadwal kunjungan ke shelter Pawlie',
-                onTap: () => _showComingSoon(context, 'Riwayat Kunjungan'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AktivitasScreen(
+                      type: 'kunjungan',
+                      title: 'Riwayat Kunjungan Shelter',
+                      userId: user.id,
+                    ),
+                  ),
+                ),
               ),
               _AccountMenuTile(
                 icon: Icons.favorite_border,
                 title: 'Pengajuan Adopsi',
                 subtitle: 'Status pengajuan adopsi hewan',
-                onTap: () => _showComingSoon(context, 'Pengajuan Adopsi'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AktivitasScreen(
+                      type: 'adopsi',
+                      title: 'Pengajuan Adopsi',
+                      userId: user.id,
+                    ),
+                  ),
+                ),
               ),
               _AccountMenuTile(
                 icon: Icons.medical_services_outlined,
                 title: 'Booking Perawatan',
                 subtitle: 'Jadwal grooming & layanan kesehatan',
-                onTap: () => _showComingSoon(context, 'Booking Perawatan'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AktivitasScreen(
+                      type: 'booking',
+                      title: 'Booking Perawatan',
+                      userId: user.id,
+                    ),
+                  ),
+                ),
               ),
               _AccountMenuTile(
                 icon: Icons.volunteer_activism_outlined,
                 title: 'Riwayat Donasi',
                 subtitle: 'Catatan dukungan kampanye shelter',
-                onTap: () => _showComingSoon(context, 'Riwayat Donasi'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AktivitasScreen(
+                      type: 'donasi',
+                      title: 'Riwayat Donasi',
+                      userId: user.id,
+                    ),
+                  ),
+                ),
               ),
               const SizedBox(height: 18),
               SizedBox(

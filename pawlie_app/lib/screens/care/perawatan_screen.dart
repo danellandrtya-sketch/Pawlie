@@ -7,11 +7,13 @@ import 'detail_perawatan_screen.dart';
 
 class PerawatanScreen extends StatefulWidget {
   final bool isGuest;
+  final int? userId;
   final VoidCallback onBackToBeranda;
 
   const PerawatanScreen({
     super.key,
     required this.isGuest,
+    this.userId,
     required this.onBackToBeranda,
   });
 
@@ -221,6 +223,7 @@ class _PerawatanScreenState extends State<PerawatanScreen> {
                                   builder: (_) => DetailPerawatanScreen(
                                     packageItem: item,
                                     isGuest: widget.isGuest,
+                                    userId: widget.userId,
                                   ),
                                 ),
                               );

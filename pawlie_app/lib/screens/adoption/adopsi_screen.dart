@@ -1,17 +1,22 @@
+import '../../widgets/pet_photo_widgets.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/api_config.dart';
 import '../../core/app_theme.dart';
+import '../auth/login_screen.dart';
 import 'detail_hewan_screen.dart';
+import 'pengajuan_adopsi_screen.dart';
 
 class AdopsiScreen extends StatefulWidget {
   final bool isGuest;
+  final int? userId;
   final VoidCallback onBackToBeranda;
 
   const AdopsiScreen({
     super.key,
     required this.isGuest,
+    this.userId,
     required this.onBackToBeranda,
   });
 
@@ -344,6 +349,66 @@ class _AdopsiScreenState extends State<AdopsiScreen> {
       body: Column(
         children: [
           Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceWhite,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.volunteer_activism_rounded,
+                    color: AppTheme.orangeAction,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Sudah survei dan ingin lanjut mengadopsi?',
+                      style: TextStyle(
+                        color: AppTheme.navyPrimary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      if (widget.isGuest) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LoginScreen(),
+                          ),
+                        );
+                        return;
+                      }
+                      if (widget.userId == null || widget.userId! <= 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                                'Silakan masuk untuk melihat proses adopsi.'),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PengajuanAdopsiScreen(
+                            userId: widget.userId!,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Proses'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: TextField(
               controller: _searchController,
@@ -459,7 +524,10 @@ class _AdopsiScreenState extends State<AdopsiScreen> {
                                       context,
                                       MaterialPageRoute(
                                         builder: (_) => DetailHewanScreen(
-                                            pet: pet, isGuest: widget.isGuest),
+                                          pet: pet,
+                                          isGuest: widget.isGuest,
+                                          userId: widget.userId,
+                                        ),
                                       ),
                                     );
                                   },
@@ -474,20 +542,17 @@ class _AdopsiScreenState extends State<AdopsiScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Container(
-                                          width: 82,
-                                          height: 82,
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.badgeSoftBlue,
-                                            borderRadius:
-                                                BorderRadius.circular(14),
+                                        PetCatalogPhotoBox(
+                                          photos: extractPetPhotos(
+                                            pet['fotos'],
+                                            pet['foto'],
                                           ),
-                                          child: Icon(
-                                            (pet['icon'] as IconData?) ??
-                                                Icons.pets_rounded,
-                                            size: 38,
-                                            color: AppTheme.navyPrimary,
-                                          ),
+                                          fallbackIcon: Icons.pets_rounded,
+                                          fallbackColor:
+                                              const Color(0xFF16294A),
+                                          width: 84,
+                                          height: 114,
+                                          radius: 16,
                                         ),
                                         const SizedBox(width: 14),
                                         Expanded(

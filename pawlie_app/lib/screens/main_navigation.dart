@@ -37,18 +37,22 @@ class _MainNavigationState extends State<MainNavigation> {
   late final List<Widget> _pages = [
     BerandaScreen(
       isGuest: widget.isGuest,
+      userId: _activeUser.id,
       onSwitchTab: (index) => setState(() => _currentIndex = index),
     ),
     AdopsiScreen(
       isGuest: widget.isGuest,
+      userId: _activeUser.id,
       onBackToBeranda: () => setState(() => _currentIndex = 0),
     ),
     PerawatanScreen(
       isGuest: widget.isGuest,
+      userId: _activeUser.id,
       onBackToBeranda: () => setState(() => _currentIndex = 0),
     ),
     DonasiScreen(
       isGuest: widget.isGuest,
+      userId: _activeUser.id,
       onBackToBeranda: () => setState(() => _currentIndex = 0),
     ),
     AkunScreen(user: _activeUser),

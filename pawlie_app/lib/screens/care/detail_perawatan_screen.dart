@@ -4,15 +4,19 @@ import 'package:http/http.dart' as http;
 import '../../core/api_config.dart';
 import '../../core/app_theme.dart';
 import '../auth/login_screen.dart';
+import 'invoice_perawatan_screen.dart';
+import '../../widgets/dummy_payment_checkout.dart';
 
 class DetailPerawatanScreen extends StatefulWidget {
   final Map<String, dynamic> packageItem;
   final bool isGuest;
+  final int? userId;
 
   const DetailPerawatanScreen({
     super.key,
     required this.packageItem,
     required this.isGuest,
+    this.userId,
   });
 
   @override
@@ -91,6 +95,58 @@ class _DetailPerawatanScreenState extends State<DetailPerawatanScreen> {
     }
   }
 
+  Future<Map<String, dynamic>?> _confirmPayment(int bookingId) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/simpan_booking_perawatan.php'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'action': 'confirm_payment',
+        'booking_id': bookingId,
+      }),
+    );
+    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode != 200 || decoded['status'] != true) {
+      throw Exception(
+        (decoded['message'] ?? 'Pembayaran gagal dikonfirmasi').toString(),
+      );
+    }
+    return decoded;
+  }
+
+  Future<void> _showPaymentSheet({
+    required int bookingId,
+    required String paketName,
+    required String petName,
+    required int harga,
+  }) async {
+    final paymentResult = await showDummyPaymentCheckout(
+      context: context,
+      reference: 'BOOK-$bookingId',
+      paymentMethod: _selectedPayment,
+      amount: harga,
+      onCheckPayment: () => _confirmPayment(bookingId),
+    );
+    if (!mounted || paymentResult == null) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InvoicePerawatanScreen(
+          invoiceData: {
+            'invoice_number': paymentResult['invoice_number'],
+            'nama_paket': paketName,
+            'nama_hewan': petName,
+            'tanggal_perawatan': _formatDateIso(_selectedDate),
+            'sesi_jam': _selectedTime,
+            'metode_pembayaran': _selectedPayment,
+            'total_bayar': harga,
+          },
+        ),
+      ),
+    );
+    if (mounted) Navigator.pop(context);
+  }
+
   Future<void> _submitBooking() async {
     if (widget.isGuest) {
       Navigator.push(
@@ -125,6 +181,7 @@ class _DetailPerawatanScreenState extends State<DetailPerawatanScreen> {
           'catatan': _notesController.text.trim(),
           'metode_pembayaran': _selectedPayment,
           'total_bayar': harga,
+          'user_id': widget.userId,
         }),
       );
 
@@ -133,52 +190,12 @@ class _DetailPerawatanScreenState extends State<DetailPerawatanScreen> {
       setState(() => _isSubmitting = false);
 
       if (res.statusCode == 200 && decoded['status'] == true) {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Text(
-              'Booking Tersimpan di db_pawlie',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.navyPrimary,
-              ),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Layanan: ${item['nama']}'),
-                Text('Hewan: $petName'),
-                Text(
-                    'Jadwal: ${_formatDateLabel(_selectedDate)}, $_selectedTime'),
-                Text('Metode Bayar: $_selectedPayment'),
-                const SizedBox(height: 8),
-                Text(
-                  'Total Bayar: ${_formatRupiah(harga)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.orangeAction,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.pop(context);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.navyPrimary,
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('Selesai'),
-              ),
-            ],
-          ),
+        final bookingId = int.tryParse('${decoded['id'] ?? 0}') ?? 0;
+        await _showPaymentSheet(
+          bookingId: bookingId,
+          paketName: '${item['nama']}',
+          petName: petName,
+          harga: harga,
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(

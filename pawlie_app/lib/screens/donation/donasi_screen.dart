@@ -7,11 +7,13 @@ import 'detail_donasi_screen.dart';
 
 class DonasiScreen extends StatefulWidget {
   final bool isGuest;
+  final int? userId;
   final VoidCallback onBackToBeranda;
 
   const DonasiScreen({
     super.key,
     required this.isGuest,
+    this.userId,
     required this.onBackToBeranda,
   });
 
@@ -188,6 +190,7 @@ class _DonasiScreenState extends State<DonasiScreen> {
                                     builder: (_) => DetailDonasiScreen(
                                       campaign: c,
                                       isGuest: widget.isGuest,
+                                      userId: widget.userId,
                                     ),
                                   ),
                                 );

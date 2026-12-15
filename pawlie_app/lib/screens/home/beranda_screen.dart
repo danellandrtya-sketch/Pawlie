@@ -5,11 +5,13 @@ import '../notifications/notifikasi_screen.dart';
 
 class BerandaScreen extends StatelessWidget {
   final bool isGuest;
+  final int? userId;
   final ValueChanged<int> onSwitchTab;
 
   const BerandaScreen({
     super.key,
     required this.isGuest,
+    this.userId,
     required this.onSwitchTab,
   });
 
@@ -56,7 +58,7 @@ class BerandaScreen extends StatelessWidget {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const NotifikasiScreen(),
+                            builder: (_) => NotifikasiScreen(userId: userId),
                           ),
                         );
                       },

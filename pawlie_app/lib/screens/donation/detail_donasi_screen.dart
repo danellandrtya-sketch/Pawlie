@@ -3,16 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/api_config.dart';
 import '../../core/app_theme.dart';
+import '../../widgets/dummy_payment_checkout.dart';
 import '../auth/login_screen.dart';
+import 'invoice_donasi_screen.dart';
 
 class DetailDonasiScreen extends StatefulWidget {
   final Map<String, dynamic> campaign;
   final bool isGuest;
+  final int? userId;
 
   const DetailDonasiScreen({
     super.key,
     required this.campaign,
     required this.isGuest,
+    this.userId,
   });
 
   @override
@@ -85,6 +89,7 @@ class _DetailDonasiScreenState extends State<DetailDonasiScreen> {
           'nominal': nominal,
           'metode_pembayaran': _selectedPayment,
           'pesan': _messageController.text.trim(),
+          'user_id': widget.userId,
         }),
       );
 
@@ -93,49 +98,49 @@ class _DetailDonasiScreenState extends State<DetailDonasiScreen> {
       setState(() => _isSubmitting = false);
 
       if (res.statusCode == 200 && decoded['status'] == true) {
-        showDialog(
+        final donationId = int.tryParse('${decoded['id'] ?? 0}') ?? 0;
+        final paymentResult = await showDummyPaymentCheckout(
           context: context,
-          builder: (ctx) => AlertDialog(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Text(
-              'Terima Kasih atas Donasimu',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.navyPrimary,
-              ),
+          reference: 'DON-$donationId',
+          paymentMethod: _selectedPayment,
+          amount: nominal,
+          onCheckPayment: () async {
+            final paymentResponse = await http.post(
+              Uri.parse('${ApiConfig.baseUrl}/simpan_donasi.php'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'action': 'confirm_payment',
+                'donasi_id': donationId,
+              }),
+            );
+            final paymentDecoded =
+                jsonDecode(paymentResponse.body) as Map<String, dynamic>;
+            if (paymentResponse.statusCode != 200 ||
+                paymentDecoded['status'] != true) {
+              throw Exception(
+                (paymentDecoded['message'] ?? 'Gagal mengonfirmasi donasi')
+                    .toString(),
+              );
+            }
+            return paymentDecoded;
+          },
+        );
+        if (!mounted || paymentResult == null) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => InvoiceDonasiScreen(
+              invoiceData: {
+                'invoice_number': paymentResult['invoice_number'],
+                'nama_kampanye': widget.campaign['judul'],
+                'nama_donatur': namaDonatur,
+                'metode_pembayaran': _selectedPayment,
+                'nominal': nominal,
+              },
             ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Kampanye: ${widget.campaign['judul']}'),
-                Text('Atas Nama: $namaDonatur'),
-                Text('Nominal: ${_formatRupiah(nominal)}'),
-                Text('Metode: $_selectedPayment'),
-                const SizedBox(height: 8),
-                const Text(
-                  'Shelter Pawlie Wonokromo, Surabaya',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                ),
-              ],
-            ),
-            actions: [
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.pop(context, true);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.navyPrimary,
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('Selesai'),
-              ),
-            ],
           ),
         );
+        if (mounted) Navigator.pop(context, true);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -237,8 +242,9 @@ class _DetailDonasiScreenState extends State<DetailDonasiScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    runSpacing: 4,
                     children: [
                       Text(
                         'Terkumpul ${_formatRupiah(terkumpul)} ($persen%)',
@@ -357,6 +363,7 @@ class _DetailDonasiScreenState extends State<DetailDonasiScreen> {
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue: _selectedPayment,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: AppTheme.bgSoftBlueTop,
@@ -368,7 +375,12 @@ class _DetailDonasiScreenState extends State<DetailDonasiScreen> {
                       ),
                     ),
                     items: _paymentMethods
-                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                        .map(
+                          (m) => DropdownMenuItem(
+                            value: m,
+                            child: Text(m, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
                         .toList(),
                     onChanged: (val) {
                       if (val != null) setState(() => _selectedPayment = val);

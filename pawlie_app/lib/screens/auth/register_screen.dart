@@ -1,4 +1,8 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../core/api_config.dart';
 import '../../core/app_theme.dart';
 import '../../models/user_session.dart';
 import '../main_navigation.dart';
@@ -38,15 +42,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await Future.delayed(const Duration(milliseconds: 600));
+      final response = await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/auth_register.php'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'nama': _namaController.text.trim(),
+              'no_hp': _hpController.text.trim(),
+              'email': _emailController.text.trim(),
+              'password': _passwordController.text,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map ||
+          response.statusCode != 200 ||
+          decoded['status'] != true ||
+          decoded['user'] is! Map) {
+        final message = decoded is Map
+            ? (decoded['message'] ?? 'Pendaftaran gagal').toString()
+            : 'Respons pendaftaran dari server tidak valid';
+        throw Exception(message);
+      }
 
-      final newUser = UserSession(
-        id: 1,
-        nama: _namaController.text.trim(),
-        email: _emailController.text.trim(),
-        noHp: _hpController.text.trim(),
-        isGuest: false,
+      final newUser = UserSession.fromJson(
+        Map<String, dynamic>.from(decoded['user'] as Map),
       );
+      if (newUser.id == null) {
+        throw const FormatException('ID pengguna tidak diterima dari server');
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

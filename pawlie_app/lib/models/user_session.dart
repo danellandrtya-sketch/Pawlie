@@ -25,7 +25,7 @@ class UserSession {
 
   factory UserSession.fromJson(Map<String, dynamic> json) {
     return UserSession(
-      id: json['id'] is int ? json['id'] : int.tryParse(''),
+      id: int.tryParse(json['id']?.toString() ?? ''),
       nama: (json['nama'] ?? json['name'] ?? 'Pengguna Pawlie').toString(),
       email: (json['email'] ?? '').toString(),
       noHp: json['no_hp']?.toString(),
