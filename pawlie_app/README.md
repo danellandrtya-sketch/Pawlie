@@ -23,23 +23,39 @@ flutter run --dart-define=API_BASE_URL=http://<IP-KOMPUTER>/pawlie/pawlie_api
 
 Dengan Apache dan MySQL Laragon aktif, buka `http://localhost/pawlie/admin/`.
 Panel ini memakai database `db_pawlie` yang sama dengan aplikasi, termasuk
-halaman untuk memeriksa pengajuan adopsi, jadwal kunjungan shelter, dan survei
-kunjungan adopsi. Perubahan status akan dikirim sebagai notifikasi ke akun
-pengguna terkait. Atur environment variable `PAWLIE_ADMIN_USERNAME` dan
+halaman untuk memeriksa pengajuan adopsi, mencatat adopsi langsung, dan
+mengelola jadwal kunjungan shelter. Perubahan status akan dikirim sebagai
+notifikasi ke akun pengguna terkait. Atur environment variable
+`PAWLIE_ADMIN_USERNAME` dan
 `PAWLIE_ADMIN_PASSWORD_HASH` pada environment Apache sebelum login. Buat hash
 password secara lokal dengan `php -r "echo password_hash('password-kuat', PASSWORD_DEFAULT);"`
 dan jangan menyimpan password atau hash ke repository.
 
+## Akun pengguna
+
+Ketuk kartu profil di halaman **Akun Saya** untuk mengubah nama. Perubahan
+memerlukan kata sandi saat ini. Jadwal kunjungan shelter dapat dibuka dari
+detail hewan atau menu akun.
+
 ## Alur adopsi
 
-Pengguna menjadwalkan survei dari detail hewan, lalu datang ke shelter. Setelah
-admin menandai survei **Selesai Berkunjung**, pengguna dapat membuka **Proses
-Adopsi**, membaca persyaratan, dan mengirim pengajuan. Checkout hanya tersedia
-setelah admin menyetujui pengajuan dan mengatur serah terima. Tidak ada biaya
-adopsi tetap; hanya ongkir jika hewan diantar. Pengambilan di shelter gratis.
-Invoice tersedia setelah pembayaran ongkir simulasi (atau persetujuan tanpa
-ongkir), sedangkan sertifikat digital muncul setelah admin menyelesaikan serah
-terima. Pembayaran aplikasi masih simulasi, bukan transaksi sungguhan.
+Pengguna dapat menjadwalkan kunjungan shelter untuk melihat hewan secara
+langsung; kunjungan ini opsional dan bukan syarat pengajuan adopsi. Pengajuan
+online dilakukan dari detail hewan atau halaman **Proses Adopsi**, dengan
+unggahan KTP (JPG, PNG, atau PDF; maksimal 5 MB), informasi tempat tinggal,
+pengalaman merawat hewan, alasan adopsi, persetujuan penghuni rumah, dan
+komitmen terhadap persyaratan adopsi. Admin meninjau pengajuan dan dokumen KTP
+melalui panel admin. Dokumen KTP disimpan di luar web root menggunakan
+`PAWLIE_PRIVATE_UPLOAD_DIR` (disarankan menunjuk ke direktori privat yang
+memiliki akses terbatas).
+
+Checkout tersedia setelah admin menyetujui pengajuan dan mengatur serah terima.
+Tidak ada biaya adopsi tetap; hanya ongkir jika hewan diantar. Pengambilan di
+shelter gratis. Invoice tersedia setelah pembayaran ongkir simulasi (atau
+persetujuan tanpa ongkir), sedangkan sertifikat digital muncul setelah admin
+menyelesaikan serah terima. Admin juga dapat mencatat adopsi yang dilakukan
+langsung di shelter; hewan akan ditandai teradopsi. Pembayaran aplikasi masih
+simulasi, bukan transaksi sungguhan.
 
 ## Pembayaran
 

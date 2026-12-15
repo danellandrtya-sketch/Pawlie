@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../core/api_config.dart';
 import '../../core/app_theme.dart';
 import '../detail/detail_hewan_buddy_screen.dart';
 import '../notifications/notifikasi_screen.dart';
@@ -31,11 +36,14 @@ class BerandaScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isGuest ? 'Halo, Pecinta Hewan!' : 'Halo, Sahabat Pawlie!',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                color: AppTheme.navyPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
+                          isGuest
+                              ? 'Halo, Pecinta Hewan!'
+                              : 'Halo, Sahabat Pawlie!',
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    color: AppTheme.navyPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                         ),
                         const SizedBox(height: 2),
                         const Text(
@@ -48,32 +56,14 @@ class BerandaScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceWhite,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: IconButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => NotifikasiScreen(userId: userId),
-                          ),
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.notifications_none_rounded,
-                        color: AppTheme.navyPrimary,
-                      ),
-                    ),
-                  ),
+                  _NotificationBell(userId: userId),
                 ],
               ),
               const SizedBox(height: 14),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                   color: AppTheme.surfaceWhite,
                   borderRadius: BorderRadius.circular(16),
@@ -400,6 +390,131 @@ class BerandaScreen extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationBell extends StatefulWidget {
+  final int? userId;
+
+  const _NotificationBell({required this.userId});
+
+  @override
+  State<_NotificationBell> createState() => _NotificationBellState();
+}
+
+class _NotificationBellState extends State<_NotificationBell> {
+  int _unreadCount = 0;
+  bool _isLoading = false;
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnreadCount();
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _loadUnreadCount(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadUnreadCount() async {
+    if (_isLoading) return;
+    _isLoading = true;
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/get_notifikasi.php');
+      final response = await http
+          .get(
+            widget.userId == null
+                ? uri
+                : uri.replace(
+                    queryParameters: {'user_id': widget.userId.toString()},
+                  ),
+          )
+          .timeout(const Duration(seconds: 6));
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode != 200 ||
+          decoded is! Map ||
+          decoded['status'] != true) {
+        throw Exception(
+          decoded is Map
+              ? (decoded['message'] ?? 'Gagal memuat jumlah notifikasi')
+                  .toString()
+              : 'Respons server notifikasi tidak valid',
+        );
+      }
+
+      final unreadCount =
+          int.tryParse(decoded['unread_count']?.toString() ?? '');
+      if (unreadCount == null) {
+        throw const FormatException('Jumlah notifikasi belum tersedia');
+      }
+      if (mounted) setState(() => _unreadCount = unreadCount);
+    } catch (error) {
+      debugPrint('Gagal memperbarui badge notifikasi: $error');
+    } finally {
+      _isLoading = false;
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NotifikasiScreen(userId: widget.userId),
+      ),
+    );
+    if (mounted) _loadUnreadCount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: IconButton(
+        onPressed: _openNotifications,
+        icon: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Icon(
+              Icons.notifications_none_rounded,
+              color: AppTheme.navyPrimary,
+            ),
+            if (_unreadCount > 0)
+              Positioned(
+                top: -8,
+                right: -9,
+                child: Container(
+                  constraints:
+                      const BoxConstraints(minWidth: 17, minHeight: 17),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.orangeAction,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    _unreadCount > 99 ? '99+' : '$_unreadCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

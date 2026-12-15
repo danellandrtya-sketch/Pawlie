@@ -11,6 +11,7 @@ try {
     ensureAppDataColumns($conn, "kunjungan_shelter");
     ensureAppDataColumns($conn, "pengajuan_adopsi");
     ensureLegacyAdoptionSurveyRecords($conn);
+    ensureDirectAdoptionTable($conn);
 } catch (Throwable $e) {
     http_response_code(500);
     exit("Gagal menyiapkan skema data admin: " . htmlspecialchars($e->getMessage()));
@@ -231,6 +232,73 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
     }
 
+    if ($action === "record_direct_adoption") {
+        $petId = intval($_POST["hewan_id"] ?? 0);
+        $adopterName = trim((string)($_POST["nama_pengadopsi"] ?? ""));
+        $phone = trim((string)($_POST["no_whatsapp"] ?? ""));
+        $notes = trim((string)($_POST["catatan"] ?? ""));
+        $nameLength = preg_match_all('/./us', $adopterName);
+        $notesLength = preg_match_all('/./us', $notes);
+        if ($petId <= 0 ||
+            $adopterName === "" || $nameLength === false || $nameLength > 100 ||
+            !preg_match('/^\+?[0-9][0-9 \-()]{7,19}$/', $phone) ||
+            $notesLength === false || $notesLength > 5000) {
+            header("Location: index.php?tab=adopsi&err=" . urlencode("Data adopsi langsung tidak valid. Periksa nama, nomor WhatsApp, dan catatan."));
+            exit;
+        }
+
+        try {
+            $conn->begin_transaction();
+            $petStmt = $conn->prepare("SELECT id FROM hewan WHERE id = ? AND status = 'Tersedia' FOR UPDATE");
+            if (!$petStmt) {
+                throw new RuntimeException("Gagal menyiapkan pemeriksaan hewan: " . $conn->error);
+            }
+            $petStmt->bind_param("i", $petId);
+            if (!$petStmt->execute()) {
+                throw new RuntimeException("Gagal memeriksa ketersediaan hewan: " . $petStmt->error);
+            }
+            $petResult = $petStmt->get_result();
+            $available = $petResult && $petResult->num_rows === 1;
+            if ($petResult) {
+                $petResult->free();
+            }
+            if (!$available) {
+                throw new RuntimeException("Hewan tidak ditemukan atau sudah tidak tersedia.");
+            }
+
+            $recordedBy = (string)($_SESSION["pawlie_admin_username"] ?? "Admin");
+            $insert = $conn->prepare(
+                "INSERT INTO adopsi_langsung (hewan_id, nama_pengadopsi, no_whatsapp, catatan, dicatat_oleh)
+                 VALUES (?, ?, ?, ?, ?)"
+            );
+            if (!$insert) {
+                throw new RuntimeException("Gagal menyiapkan pencatatan adopsi: " . $conn->error);
+            }
+            $insert->bind_param("issss", $petId, $adopterName, $phone, $notes, $recordedBy);
+            if (!$insert->execute()) {
+                throw new RuntimeException("Gagal menyimpan pencatatan adopsi: " . $insert->error);
+            }
+
+            $updatePet = $conn->prepare("UPDATE hewan SET status = 'Teradopsi' WHERE id = ? AND status = 'Tersedia'");
+            if (!$updatePet) {
+                throw new RuntimeException("Gagal menyiapkan pembaruan status hewan: " . $conn->error);
+            }
+            $updatePet->bind_param("i", $petId);
+            if (!$updatePet->execute() || $updatePet->affected_rows !== 1) {
+                throw new RuntimeException("Gagal menandai hewan sebagai teradopsi.");
+            }
+            if (!$conn->commit()) {
+                throw new RuntimeException("Gagal mengesahkan pencatatan adopsi langsung: " . $conn->error);
+            }
+            header("Location: index.php?tab=adopsi&msg=" . urlencode("Adopsi langsung berhasil dicatat."));
+            exit;
+        } catch (Throwable $e) {
+            $conn->rollback();
+            header("Location: index.php?tab=adopsi&err=" . urlencode($e->getMessage()));
+            exit;
+        }
+    }
+
     if ($action === "update_adopsi") {
         $id = intval($_POST["id"] ?? 0);
         $status = trim($_POST["status"] ?? "");
@@ -267,7 +335,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         try {
             ensureNotificationsSchema($conn);
             $conn->begin_transaction();
-            $infoStmt = $conn->prepare("SELECT pa.user_id, pa.hewan_id, pa.status, pa.catatan_admin, pa.status_pembayaran, pa.ongkir, pa.metode_serah_terima, pa.tanggal_serah_terima, pa.sesi_serah_terima, pa.alamat_pengantaran, pa.invoice_number, pa.nomor_sertifikat, pa.tanggal_selesai, h.nama AS nama_hewan, h.status AS status_hewan, k.status AS status_survei FROM pengajuan_adopsi pa LEFT JOIN hewan h ON h.id = pa.hewan_id LEFT JOIN kunjungan k ON k.id = pa.kunjungan_id WHERE pa.id = ? FOR UPDATE");
+            $infoStmt = $conn->prepare("SELECT pa.user_id, pa.hewan_id, pa.kunjungan_id, pa.status, pa.catatan_admin, pa.status_pembayaran, pa.ongkir, pa.metode_serah_terima, pa.tanggal_serah_terima, pa.sesi_serah_terima, pa.alamat_pengantaran, pa.invoice_number, pa.nomor_sertifikat, pa.tanggal_selesai, h.nama AS nama_hewan, h.status AS status_hewan, k.status AS status_survei FROM pengajuan_adopsi pa LEFT JOIN hewan h ON h.id = pa.hewan_id LEFT JOIN kunjungan k ON k.id = pa.kunjungan_id WHERE pa.id = ? FOR UPDATE");
             if (!$infoStmt) {
                 throw new RuntimeException("Gagal menyiapkan data adopsi: " . $conn->error);
             }
@@ -284,8 +352,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 throw new RuntimeException("Adopsi yang sudah selesai tidak dapat dibuka kembali.");
             }
             if ($status === "Disetujui" &&
+                $adoption["kunjungan_id"] !== null &&
                 $adoption["status_survei"] !== "Selesai Berkunjung") {
-                throw new RuntimeException("Survei harus berstatus Selesai Berkunjung sebelum pengajuan disetujui.");
+                throw new RuntimeException("Kunjungan fisik terkait harus selesai sebelum pengajuan ini disetujui.");
             }
             if ($status === "Disetujui" &&
                 $adoption["status_hewan"] !== "Tersedia" &&
@@ -1270,6 +1339,43 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
         </div>
 
       <?php elseif ($tab === 'adopsi'): ?>
+        <div class="card card-main p-4 mb-4">
+          <h5 class="fw-bold mb-2">Catat adopsi langsung di shelter</h5>
+          <p class="text-muted small">Gunakan untuk adopsi yang terjadi langsung tanpa pengajuan online. Hewan akan ditandai teradopsi setelah dicatat.</p>
+          <?php $availablePets = $conn->query("SELECT id, nama FROM hewan WHERE status = 'Tersedia' ORDER BY nama"); ?>
+          <?php if (!$availablePets): ?>
+            <div class="text-danger">Gagal memuat daftar hewan: <?= htmlspecialchars($conn->error) ?></div>
+          <?php elseif ($availablePets->num_rows === 0): ?>
+            <div class="text-muted">Tidak ada hewan tersedia untuk dicatat.</div>
+          <?php else: ?>
+            <form method="POST" class="row g-2 align-items-end">
+              <input type="hidden" name="action" value="record_direct_adoption">
+              <div class="col-md-3">
+                <label class="form-label small" for="direct-adoption-pet">Hewan</label>
+                <select id="direct-adoption-pet" name="hewan_id" class="form-select" required>
+                  <?php while ($availablePet = $availablePets->fetch_assoc()): ?>
+                    <option value="<?= (int)$availablePet["id"] ?>"><?= htmlspecialchars($availablePet["nama"]) ?></option>
+                  <?php endwhile; ?>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small">Nama pengadopsi</label>
+                <input type="text" name="nama_pengadopsi" maxlength="100" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small">Nomor WhatsApp</label>
+                <input type="tel" name="no_whatsapp" maxlength="20" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small">Catatan (opsional)</label>
+                <input type="text" name="catatan" maxlength="5000" class="form-control">
+              </div>
+              <div class="col-12">
+                <button type="submit" class="btn btn-primary">Catat adopsi langsung</button>
+              </div>
+            </form>
+          <?php endif; ?>
+        </div>
         <div class="card card-main p-4">
           <h5 class="fw-bold mb-3">Pengajuan Adopsi dari Pengguna</h5>
           <div class="table-responsive">
@@ -1312,13 +1418,23 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
                       </td>
                       <td class="small">
                         <div class="fw-semibold"><?= htmlspecialchars($a["nama_hewan"] ?? "Hewan tidak ditemukan") ?></div>
-                        <div><?= htmlspecialchars($a["tanggal_kunjungan"] ?? "-") ?></div>
-                        <div class="text-muted"><?= htmlspecialchars($a["sesi_jam"] ?? "-") ?></div>
+                        <?php if (!empty($a["kunjungan_id"])): ?>
+                          <div>Kunjungan selesai: <?= htmlspecialchars($a["tanggal_kunjungan"] ?? "-") ?></div>
+                          <div class="text-muted"><?= htmlspecialchars($a["sesi_jam"] ?? "-") ?></div>
+                        <?php else: ?>
+                          <div class="text-muted">Pengajuan online; kunjungan shelter opsional</div>
+                        <?php endif; ?>
                       </td>
                       <td class="small" style="min-width: 190px;">
                         <div><strong>Tempat tinggal:</strong> <?= htmlspecialchars($a["status_tempat_tinggal"] ?? "-") ?></div>
                         <div><strong>Pengalaman:</strong> <?= htmlspecialchars($a["pengalaman_memelihara"] ?? "-") ?></div>
+                        <div><strong>Persetujuan penghuni:</strong> <?= !empty($a["persetujuan_penghuni"]) ? "Ya" : "Tidak" ?></div>
                         <div class="text-muted text-break"><?= nl2br(htmlspecialchars($a["alasan_adopsi"] ?? "-")) ?></div>
+                        <?php if (!empty($a["ktp_file_token"])): ?>
+                          <a class="btn btn-sm btn-outline-primary mt-2" href="serve_adoption_document.php?application_id=<?= (int)$a["id"] ?>" target="_blank" rel="noopener">Lihat KTP</a>
+                        <?php else: ?>
+                          <div class="text-muted mt-2">Dokumen KTP tidak tersedia</div>
+                        <?php endif; ?>
                       </td>
                       <td class="small" style="min-width: 170px;">
                         <div><?= htmlspecialchars($a["metode_serah_terima"] ?? "Belum ditentukan") ?></div>
@@ -1372,6 +1488,48 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
                   <?php endwhile; ?>
                 <?php else: ?>
                   <tr><td colspan="6" class="text-center text-muted py-4">Belum ada pengajuan adopsi dari pengguna.</td></tr>
+                <?php endif; ?>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card card-main p-4 mt-4">
+          <h5 class="fw-bold mb-3">Riwayat adopsi langsung</h5>
+          <div class="table-responsive">
+            <table class="table align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Hewan</th>
+                  <th>Pengadopsi</th>
+                  <th>Kontak</th>
+                  <th>Catatan</th>
+                  <th>Dicatat oleh</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php $directAdoptions = $conn->query(
+                    "SELECT da.*, h.nama AS nama_hewan
+                     FROM adopsi_langsung da
+                     LEFT JOIN hewan h ON h.id = da.hewan_id
+                     ORDER BY da.created_at DESC, da.id DESC"
+                ); ?>
+                <?php if (!$directAdoptions): ?>
+                  <tr><td colspan="6" class="text-center text-danger py-4">Gagal memuat riwayat: <?= htmlspecialchars($conn->error) ?></td></tr>
+                <?php elseif ($directAdoptions->num_rows > 0): ?>
+                  <?php while ($directAdoption = $directAdoptions->fetch_assoc()): ?>
+                    <tr>
+                      <td><?= htmlspecialchars($directAdoption["created_at"] ?? "-") ?></td>
+                      <td><?= htmlspecialchars($directAdoption["nama_hewan"] ?? "Hewan tidak ditemukan") ?></td>
+                      <td><?= htmlspecialchars($directAdoption["nama_pengadopsi"]) ?></td>
+                      <td><?= htmlspecialchars($directAdoption["no_whatsapp"]) ?></td>
+                      <td><?= nl2br(htmlspecialchars($directAdoption["catatan"] ?? "-")) ?></td>
+                      <td><?= htmlspecialchars($directAdoption["dicatat_oleh"]) ?></td>
+                    </tr>
+                  <?php endwhile; ?>
+                <?php else: ?>
+                  <tr><td colspan="6" class="text-center text-muted py-4">Belum ada adopsi langsung yang dicatat.</td></tr>
                 <?php endif; ?>
               </tbody>
             </table>
@@ -1454,7 +1612,8 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
         </div>
 
         <div class="card card-main p-4">
-          <h5 class="fw-bold mb-3">Kunjungan Survei untuk Pengajuan Adopsi</h5>
+          <h5 class="fw-bold mb-2">Riwayat survei adopsi lama</h5>
+          <p class="text-muted small">Bagian ini hanya untuk meninjau atau menyelesaikan survei yang dibuat sebelum pengajuan adopsi online tersedia.</p>
           <div class="table-responsive">
             <table class="table align-middle">
               <thead class="table-light">

@@ -38,6 +38,9 @@ function ensureAppDataColumns(mysqli $conn, string $table): void
             "adoption_visit_id" => "INT NULL",
         ],
         "pengajuan_adopsi" => [
+            "ktp_file_token" => "VARCHAR(80) NULL",
+            "ktp_mime_type" => "VARCHAR(40) NULL",
+            "persetujuan_penghuni" => "TINYINT(1) NOT NULL DEFAULT 0",
             "status_pembayaran" => "VARCHAR(30) NOT NULL DEFAULT 'Belum Ditentukan'",
             "metode_pembayaran_adopsi" => "VARCHAR(30) NULL",
             "invoice_number" => "VARCHAR(50) NULL",
@@ -68,6 +71,45 @@ function ensureAppDataColumns(mysqli $conn, string $table): void
                 }
             }
         }
+    }
+
+    if ($table === "pengajuan_adopsi") {
+        $visitColumn = $conn->query("SHOW COLUMNS FROM pengajuan_adopsi LIKE 'kunjungan_id'");
+        if (!$visitColumn || $visitColumn->num_rows === 0) {
+            throw new RuntimeException("Kolom pengajuan_adopsi.kunjungan_id tidak ditemukan");
+        }
+        $visitMetadata = $visitColumn->fetch_assoc();
+        if (($visitMetadata["Null"] ?? "NO") === "NO" &&
+            !$conn->query("ALTER TABLE pengajuan_adopsi MODIFY COLUMN kunjungan_id INT NULL")) {
+            throw new RuntimeException("Gagal menjadikan survei fisik opsional: " . $conn->error);
+        }
+
+        $experienceColumn = $conn->query("SHOW COLUMNS FROM pengajuan_adopsi LIKE 'pengalaman_memelihara'");
+        if (!$experienceColumn || $experienceColumn->num_rows === 0) {
+            throw new RuntimeException("Kolom pengalaman pengajuan adopsi tidak ditemukan");
+        }
+        $experienceMetadata = $experienceColumn->fetch_assoc();
+        if (strtolower((string)($experienceMetadata["Type"] ?? "")) !== "varchar(1000)" &&
+            !$conn->query("ALTER TABLE pengajuan_adopsi MODIFY COLUMN pengalaman_memelihara VARCHAR(1000) NOT NULL")) {
+            throw new RuntimeException("Gagal memperbarui panjang kolom pengalaman adopsi: " . $conn->error);
+        }
+    }
+}
+
+function ensureDirectAdoptionTable(mysqli $conn): void
+{
+    $result = $conn->query("CREATE TABLE IF NOT EXISTS adopsi_langsung (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        hewan_id INT NOT NULL,
+        nama_pengadopsi VARCHAR(100) NOT NULL,
+        no_whatsapp VARCHAR(20) NOT NULL,
+        catatan TEXT NULL,
+        dicatat_oleh VARCHAR(100) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX (hewan_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    if (!$result) {
+        throw new RuntimeException("Gagal menyiapkan tabel adopsi langsung: " . $conn->error);
     }
 }
 

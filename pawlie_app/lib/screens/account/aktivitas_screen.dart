@@ -172,12 +172,16 @@ class _AktivitasScreenState extends State<AktivitasScreen> {
                   MaterialPageRoute(
                     builder: (_) => PengajuanAdopsiScreen(
                       userId: widget.userId!,
+                      initialPet: {
+                        'id': item['hewan_id'],
+                        'nama': _text(item, ['nama_hewan']),
+                      },
                       visitId: int.tryParse(item['id']?.toString() ?? ''),
                     ),
                   ),
                 ),
                 icon: const Icon(Icons.favorite_border_rounded),
-                label: const Text('Mau adopsi hewan ini?'),
+                label: const Text('Ajukan adopsi online'),
               ),
             ),
         ],

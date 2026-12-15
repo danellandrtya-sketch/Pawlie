@@ -23,40 +23,54 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int _currentIndex = 0;
+  late UserSession _activeUser;
+  late List<Widget> _pages;
 
-  late final UserSession _activeUser = widget.user ??
-      (widget.isGuest
-          ? UserSession.guest()
-          : const UserSession(
-              id: 1,
-              nama: 'Pecinta Hewan',
-              email: 'member@pawlie.id',
-              isGuest: false,
-            ));
+  @override
+  void initState() {
+    super.initState();
+    _activeUser = widget.user ??
+        (widget.isGuest
+            ? UserSession.guest()
+            : const UserSession(
+                id: 1,
+                nama: 'Pecinta Hewan',
+                email: 'member@pawlie.id',
+                isGuest: false,
+              ));
+    _pages = _buildPages();
+  }
 
-  late final List<Widget> _pages = [
-    BerandaScreen(
-      isGuest: widget.isGuest,
-      userId: _activeUser.id,
-      onSwitchTab: (index) => setState(() => _currentIndex = index),
-    ),
-    AdopsiScreen(
-      isGuest: widget.isGuest,
-      userId: _activeUser.id,
-      onBackToBeranda: () => setState(() => _currentIndex = 0),
-    ),
-    PerawatanScreen(
-      isGuest: widget.isGuest,
-      userId: _activeUser.id,
-      onBackToBeranda: () => setState(() => _currentIndex = 0),
-    ),
-    DonasiScreen(
-      isGuest: widget.isGuest,
-      userId: _activeUser.id,
-      onBackToBeranda: () => setState(() => _currentIndex = 0),
-    ),
-    AkunScreen(user: _activeUser),
-  ];
+  List<Widget> _buildPages() => [
+        BerandaScreen(
+          isGuest: widget.isGuest,
+          userId: _activeUser.id,
+          onSwitchTab: (index) => setState(() => _currentIndex = index),
+        ),
+        AdopsiScreen(
+          isGuest: widget.isGuest,
+          userId: _activeUser.id,
+          onBackToBeranda: () => setState(() => _currentIndex = 0),
+        ),
+        PerawatanScreen(
+          isGuest: widget.isGuest,
+          userId: _activeUser.id,
+          onBackToBeranda: () => setState(() => _currentIndex = 0),
+        ),
+        DonasiScreen(
+          isGuest: widget.isGuest,
+          userId: _activeUser.id,
+          onBackToBeranda: () => setState(() => _currentIndex = 0),
+        ),
+        AkunScreen(user: _activeUser, onUserUpdated: _updateUser),
+      ];
+
+  void _updateUser(UserSession user) {
+    setState(() {
+      _activeUser = user;
+      _pages = _buildPages();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

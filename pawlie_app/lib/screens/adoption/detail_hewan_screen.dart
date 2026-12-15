@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../auth/login_screen.dart';
 import '../visit/jadwal_kunjungan_screen.dart';
+import 'pengajuan_adopsi_screen.dart';
 
 class DetailHewanScreen extends StatefulWidget {
   final Map<String, dynamic> pet;
@@ -533,7 +534,7 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                     height: 48,
                     child: ElevatedButton(
                       onPressed: () {
-                        if (widget.isGuest) {
+                        if (widget.isGuest || (widget.userId ?? 0) <= 0) {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
@@ -543,10 +544,9 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => JadwalKunjunganScreen(
+                              builder: (_) => PengajuanAdopsiScreen(
+                                userId: widget.userId!,
                                 initialPet: widget.pet,
-                                userId: widget.userId,
-                                initialVisitType: 'Survei Adopsi',
                               ),
                             ),
                           );
@@ -560,12 +560,37 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                         ),
                       ),
                       child: Text(
-                        widget.isGuest
-                            ? 'Masuk untuk Jadwalkan Kunjungan'
-                            : 'Jadwalkan Survei Adopsi',
+                        widget.isGuest || (widget.userId ?? 0) <= 0
+                            ? 'Masuk untuk Mengajukan Adopsi'
+                            : 'Ajukan Adopsi Online',
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => JadwalKunjunganScreen(
+                            userId:
+                                (widget.userId ?? 0) > 0 ? widget.userId : null,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.event_available_outlined),
+                      label: const Text('Jadwalkan Kunjungan Shelter'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.navyPrimary,
+                        side: const BorderSide(color: AppTheme.navyPrimary),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
                         ),
                       ),
                     ),

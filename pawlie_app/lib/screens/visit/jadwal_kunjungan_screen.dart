@@ -3,20 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/api_config.dart';
-import '../adoption/pengajuan_adopsi_screen.dart';
 
 class JadwalKunjunganScreen extends StatefulWidget {
-  final Map<String, dynamic>? initialPet;
-  final List<Map<String, dynamic>> availablePets;
   final int? userId;
-  final String? initialVisitType;
 
   const JadwalKunjunganScreen({
     super.key,
-    this.initialPet,
-    this.availablePets = const [],
     this.userId,
-    this.initialVisitType,
   });
 
   @override
@@ -34,12 +27,6 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
   final _phoneController = TextEditingController();
   final _notesController = TextEditingController();
 
-  final List<String> _visitTypes = [
-    'Meet & Greet Hewan',
-    'Survei Adopsi',
-    'Kunjungan Shelter',
-  ];
-
   final List<String> _timeSlots = [
     '09:00 - 10:30 WIB',
     '11:00 - 12:30 WIB',
@@ -47,30 +34,14 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
     '15:30 - 17:00 WIB',
   ];
 
-  String _selectedType = 'Meet & Greet Hewan';
   DateTime _selectedDate = DateTime.now().add(const Duration(days: 1));
   String _selectedSlot = '09:00 - 10:30 WIB';
   int _visitorCount = 1;
-  String? _selectedPetName;
   bool _isSubmitting = false;
 
   final List<Map<String, dynamic>> _scheduledVisits = [];
 
   String get _apiBaseUrl => ApiConfig.baseUrl;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_visitTypes.contains(widget.initialVisitType)) {
-      _selectedType = widget.initialVisitType!;
-    }
-    final initName = widget.initialPet?['nama']?.toString().trim();
-    if (initName != null && initName.isNotEmpty) {
-      _selectedPetName = initName;
-    } else if (widget.availablePets.isNotEmpty) {
-      _selectedPetName = widget.availablePets.first['nama']?.toString();
-    }
-  }
 
   @override
   void dispose() {
@@ -114,59 +85,16 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
     }
   }
 
-  List<String> _petOptions() {
-    final List<String> opts = [];
-    if (widget.initialPet != null && widget.initialPet!['nama'] != null) {
-      final n = widget.initialPet!['nama'].toString().trim();
-      if (n.isNotEmpty) opts.add(n);
-    }
-    for (final p in widget.availablePets) {
-      final n = (p['nama'] ?? '').toString().trim();
-      if (n.isNotEmpty && !opts.contains(n)) {
-        opts.add(n);
-      }
-    }
-    return opts;
-  }
-
-  int _selectedPetId() {
-    final initialId = widget.initialPet?['id'];
-    if (widget.initialPet?['nama']?.toString() == _selectedPetName &&
-        initialId != null) {
-      return int.tryParse(initialId.toString()) ?? 0;
-    }
-    for (final pet in widget.availablePets) {
-      if (pet['nama']?.toString() == _selectedPetName) {
-        return int.tryParse(pet['id']?.toString() ?? '') ?? 0;
-      }
-    }
-    return 0;
-  }
-
   Future<void> _submitVisit() async {
     if (_isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isSubmitting = true);
 
-    final petLabel = _selectedType == 'Kunjungan Shelter'
-        ? 'Area Shelter Umum'
-        : (_selectedPetName ?? 'Hewan Shelter');
+    const visitType = 'Kunjungan Shelter';
+    const petLabel = 'Area Shelter Umum';
     final dateLabel = _formatDateId(_selectedDate);
     const statusLabel = 'Menunggu Konfirmasi';
-    final isAdoptionSurvey = _selectedType == 'Survei Adopsi';
-    final petId = _selectedPetId();
-    if (isAdoptionSurvey && (widget.userId == null || petId <= 0)) {
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Pilih hewan dari katalog untuk menjadwalkan survei adopsi.'),
-        ),
-      );
-      return;
-    }
-    int? adoptionVisitId;
 
     try {
       final res = await http
@@ -174,7 +102,7 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
             Uri.parse('$_apiBaseUrl/simpan_kunjungan.php'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
-              'jenis_kunjungan': _selectedType,
+              'jenis_kunjungan': visitType,
               'nama_hewan': petLabel,
               'tanggal_kunjungan': dateLabel,
               'tanggal_kunjungan_iso':
@@ -185,10 +113,9 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
               'no_hp': _phoneController.text.trim(),
               'catatan': _notesController.text.trim(),
               'user_id': widget.userId,
-              'pet_id': petId,
             }),
           )
-          .timeout(const Duration(seconds: 6));
+          .timeout(const Duration(seconds: 15));
 
       final decoded = jsonDecode(res.body);
       if (decoded is! Map ||
@@ -200,13 +127,12 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
               : 'Respons server tidak valid',
         );
       }
-      adoptionVisitId =
-          int.tryParse(decoded['adoption_visit_id']?.toString() ?? '');
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
+      final message = e.toString().replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan jadwal kunjungan: $e')),
+        SnackBar(content: Text('Gagal menyimpan jadwal kunjungan: $message')),
       );
       return;
     }
@@ -216,7 +142,7 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
       _isSubmitting = false;
       _scheduledVisits.insert(0, {
         'pet': petLabel,
-        'type': _selectedType,
+        'type': visitType,
         'date': dateLabel,
         'slot': _selectedSlot,
         'status': statusLabel,
@@ -240,8 +166,8 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
               style: TextStyle(fontSize: 12.5, color: Colors.black54),
             ),
             const SizedBox(height: 12),
-            _SummaryRow(label: 'Jenis', value: _selectedType),
-            _SummaryRow(label: 'Tujuan', value: petLabel),
+            const _SummaryRow(label: 'Jenis', value: 'Kunjungan Shelter'),
+            const _SummaryRow(label: 'Tujuan', value: petLabel),
             _SummaryRow(label: 'Tanggal', value: dateLabel),
             _SummaryRow(label: 'Jam', value: _selectedSlot),
             _SummaryRow(label: 'Pengunjung', value: '$_visitorCount orang'),
@@ -249,11 +175,6 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
           ],
         ),
         actions: [
-          if (isAdoptionSurvey)
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Nanti'),
-            ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: _orange,
@@ -264,19 +185,8 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
             ),
             onPressed: () {
               Navigator.pop(ctx);
-              if (isAdoptionSurvey && adoptionVisitId != null) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => PengajuanAdopsiScreen(
-                      userId: widget.userId!,
-                      visitId: adoptionVisitId,
-                    ),
-                  ),
-                );
-              }
             },
-            child: Text(isAdoptionSurvey ? 'Lihat Proses Adopsi' : 'Selesai'),
+            child: const Text('Selesai'),
           ),
         ],
       ),
@@ -285,12 +195,6 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final petOptions = _petOptions();
-    if (petOptions.isNotEmpty &&
-        (_selectedPetName == null || !petOptions.contains(_selectedPetName))) {
-      _selectedPetName = petOptions.first;
-    }
-
     return Scaffold(
       backgroundColor: _bgSoft,
       appBar: AppBar(
@@ -309,60 +213,20 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
           children: [
             const _ShelterBannerCard(navy: _navy, orange: _orange),
             const SizedBox(height: 16),
-            _SectionCard(
-              title: '1. Jenis Kunjungan',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _visitTypes.map((type) {
-                  final selected = _selectedType == type;
-                  return ChoiceChip(
-                    label: Text(type),
-                    selected: selected,
-                    selectedColor: _orange,
-                    backgroundColor: _bgSoft,
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : _navy,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12.5,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: selected ? _orange : _borderSoft),
-                    ),
-                    onSelected: (_) => setState(() => _selectedType = type),
-                  );
-                }).toList(),
+            const _SectionCard(
+              title: 'Kunjungan Shelter',
+              child: Text(
+                'Jadwalkan kunjungan untuk melihat hewan dan fasilitas shelter secara langsung.',
+                style: TextStyle(
+                  color: _navy,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
               ),
             ),
             const SizedBox(height: 14),
-            if (_selectedType != 'Kunjungan Shelter') ...[
-              _SectionCard(
-                title: '2. Pilih Hewan Tujuan',
-                child: DropdownButtonFormField<String>(
-                  initialValue: _selectedPetName,
-                  decoration: _inputDecoration('Pilih hewan di shelter'),
-                  items: petOptions
-                      .map((name) =>
-                          DropdownMenuItem(value: name, child: Text(name)))
-                      .toList(),
-                  onChanged: (val) => setState(() => _selectedPetName = val),
-                ),
-              ),
-              if (petOptions.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Belum ada data hewan tersedia. Muat ulang katalog sebelum menjadwalkan survei adopsi.',
-                    style: TextStyle(color: Colors.redAccent, fontSize: 12),
-                  ),
-                ),
-              const SizedBox(height: 14),
-            ],
             _SectionCard(
-              title: _selectedType == 'Kunjungan Shelter'
-                  ? '2. Tanggal & Sesi Jam'
-                  : '3. Tanggal & Sesi Jam',
+              title: 'Tanggal & Sesi Jam',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

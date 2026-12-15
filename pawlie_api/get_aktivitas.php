@@ -39,14 +39,14 @@ if ($type === "booking" || $type === "donasi") {
 
 $queries = [
     "kunjungan" => "SELECT * FROM (
-                      SELECT ks.id, ks.jenis_kunjungan, ks.nama_hewan, ks.tanggal_kunjungan,
+                      SELECT ks.id, NULL AS hewan_id, ks.jenis_kunjungan, ks.nama_hewan, ks.tanggal_kunjungan,
                              ks.sesi_jam, ks.jumlah_pengunjung, ks.nama_pengunjung,
                              ks.no_hp, ks.catatan, ks.status, ks.created_at, ks.user_id
                       FROM kunjungan_shelter ks
                       WHERE ks.jenis_kunjungan <> 'Survei Adopsi'
                       " . ($userId > 0 ? "AND ks.user_id = ?" : "") . "
                       UNION ALL
-                      SELECT k.id, 'Survei Adopsi' AS jenis_kunjungan, h.nama AS nama_hewan,
+                      SELECT k.id, k.hewan_id, 'Survei Adopsi' AS jenis_kunjungan, h.nama AS nama_hewan,
                              DATE_FORMAT(k.tanggal_kunjungan, '%d %b %Y') AS tanggal_kunjungan,
                              k.sesi_jam, k.jumlah_pengunjung, k.nama_pengunjung,
                              k.no_whatsapp AS no_hp, k.catatan, k.status, k.created_at, k.user_id

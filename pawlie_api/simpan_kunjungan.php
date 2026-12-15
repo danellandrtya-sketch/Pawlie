@@ -4,6 +4,13 @@ require_once "ensure_app_data_columns.php";
 require_once "ensure_notifications_schema.php";
 header("Content-Type: application/json; charset=UTF-8");
 
+if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST") {
+    header("Allow: POST, OPTIONS");
+    http_response_code(405);
+    echo json_encode(["status" => false, "message" => "Endpoint ini hanya menerima POST."]);
+    exit;
+}
+
 try {
     ensureKunjunganShelterTable($conn);
     ensureAppDataColumns($conn, "kunjungan_shelter");
@@ -23,15 +30,56 @@ $jenis = trim((string)($body["jenis_kunjungan"] ?? "Meet & Greet Hewan"));
 $hewan = trim((string)($body["nama_hewan"] ?? "Area Shelter Umum"));
 $tanggal = trim((string)($body["tanggal_kunjungan"] ?? ""));
 $sesi = trim((string)($body["sesi_jam"] ?? ""));
-$jumlah = max(1, intval($body["jumlah_pengunjung"] ?? 1));
+$jumlah = intval($body["jumlah_pengunjung"] ?? 1);
 $nama = trim((string)($body["nama_pengunjung"] ?? ""));
 $hp = trim((string)($body["no_hp"] ?? ""));
 $catatan = trim((string)($body["catatan"] ?? ""));
 $userId = intval($body["user_id"] ?? 0);
-$petId = intval($body["pet_id"] ?? 0);
-$dateIso = trim((string)($body["tanggal_kunjungan_iso"] ?? ""));
-$isAdoptionSurvey = $jenis === "Survei Adopsi";
 
+if ($jenis !== "Kunjungan Shelter") {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Jenis kunjungan tidak valid."]);
+    exit;
+}
+$hewan = "Area Shelter Umum";
+if ($tanggal === "" || $sesi === "") {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Tanggal dan sesi kunjungan wajib diisi."]);
+    exit;
+}
+$validSessions = [
+    "09:00 - 10:30 WIB",
+    "11:00 - 12:30 WIB",
+    "13:30 - 15:00 WIB",
+    "15:30 - 17:00 WIB",
+];
+if (!in_array($sesi, $validSessions, true)) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Sesi kunjungan tidak valid."]);
+    exit;
+}
+$months = [
+    "Jan" => "01", "Feb" => "02", "Mar" => "03", "Apr" => "04",
+    "Mei" => "05", "Jun" => "06", "Jul" => "07", "Agu" => "08",
+    "Sep" => "09", "Okt" => "10", "Nov" => "11", "Des" => "12",
+];
+if (!preg_match('/^(\d{1,2}) (Jan|Feb|Mar|Apr|Mei|Jun|Jul|Agu|Sep|Okt|Nov|Des) (\d{4})$/', $tanggal, $dateParts)) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Format tanggal kunjungan tidak valid."]);
+    exit;
+}
+$dateCheck = sprintf("%04d-%s-%02d", (int)$dateParts[3], $months[$dateParts[2]], (int)$dateParts[1]);
+$parsedVisitDate = DateTime::createFromFormat("!Y-m-d", $dateCheck);
+if (!$parsedVisitDate || $parsedVisitDate->format("Y-m-d") !== $dateCheck) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Tanggal kunjungan tidak valid."]);
+    exit;
+}
+if ($jumlah < 1 || $jumlah > 6) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Jumlah pengunjung harus antara 1 sampai 6 orang."]);
+    exit;
+}
 if ($nama === "" || $hp === "") {
     http_response_code(400);
     echo json_encode([
@@ -40,16 +88,15 @@ if ($nama === "" || $hp === "") {
     ]);
     exit;
 }
-if ($isAdoptionSurvey && ($userId <= 0 || $petId <= 0 ||
-    !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateIso))) {
+$namaLength = preg_match_all('/./us', $nama);
+if ($namaLength === false || $namaLength > 100 || strlen($hp) > 20) {
     http_response_code(400);
     echo json_encode([
         "status" => false,
-        "message" => "Survei adopsi harus terhubung ke akun, hewan, dan tanggal yang valid."
+        "message" => "Nama pengunjung maksimal 100 karakter dan nomor HP maksimal 20 karakter."
     ]);
     exit;
 }
-
 try {
     ensureNotificationsSchema($conn);
 } catch (Throwable $e) {
@@ -58,122 +105,85 @@ try {
     exit;
 }
 
-$conn->begin_transaction();
-$adoptionVisitId = null;
-if ($isAdoptionSurvey) {
-    $petStmt = $conn->prepare("SELECT id FROM hewan WHERE id = ? AND status = 'Tersedia' LIMIT 1 FOR UPDATE");
-    if (!$petStmt) {
-        $conn->rollback();
-        http_response_code(500);
-        echo json_encode(["status" => false, "message" => "Gagal memeriksa hewan: " . $conn->error]);
-        exit;
+try {
+    $conn->begin_transaction();
+    if ($userId > 0) {
+        $userStmt = $conn->prepare("SELECT id FROM users WHERE id = ? LIMIT 1");
+        if (!$userStmt) {
+            throw new RuntimeException("Gagal memeriksa akun: " . $conn->error);
+        }
+        $userStmt->bind_param("i", $userId);
+        if (!$userStmt->execute()) {
+            throw new RuntimeException("Gagal memeriksa akun: " . $userStmt->error);
+        }
+        if ($userStmt->get_result()->num_rows === 0) {
+            $conn->rollback();
+            http_response_code(401);
+            echo json_encode([
+                "status" => false,
+                "message" => "Akun tidak ditemukan. Silakan masuk kembali."
+            ]);
+            exit;
+        }
     }
-    $petStmt->bind_param("i", $petId);
-    if (!$petStmt->execute() || $petStmt->get_result()->num_rows === 0) {
-        $conn->rollback();
-        http_response_code(409);
-        echo json_encode(["status" => false, "message" => "Hewan tidak ditemukan atau sudah tidak tersedia untuk adopsi."]);
-        exit;
+
+    $stmt = $conn->prepare($userId > 0
+        ? "INSERT INTO kunjungan_shelter (user_id, jenis_kunjungan, nama_hewan, tanggal_kunjungan, sesi_jam, jumlah_pengunjung, nama_pengunjung, no_hp, catatan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        : "INSERT INTO kunjungan_shelter (jenis_kunjungan, nama_hewan, tanggal_kunjungan, sesi_jam, jumlah_pengunjung, nama_pengunjung, no_hp, catatan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    if (!$stmt) {
+        throw new RuntimeException("Gagal menyiapkan jadwal kunjungan: " . $conn->error);
     }
-}
+    if ($userId > 0) {
+        $stmt->bind_param("issssisss", $userId, $jenis, $hewan, $tanggal, $sesi, $jumlah, $nama, $hp, $catatan);
+    } else {
+        $stmt->bind_param("ssssisss", $jenis, $hewan, $tanggal, $sesi, $jumlah, $nama, $hp, $catatan);
+    }
 
-$stmt = $conn->prepare($userId > 0
-    ? "INSERT INTO kunjungan_shelter (user_id, jenis_kunjungan, nama_hewan, tanggal_kunjungan, sesi_jam, jumlah_pengunjung, nama_pengunjung, no_hp, catatan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    : "INSERT INTO kunjungan_shelter (jenis_kunjungan, nama_hewan, tanggal_kunjungan, sesi_jam, jumlah_pengunjung, nama_pengunjung, no_hp, catatan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-if (!$stmt) {
-    $conn->rollback();
-    http_response_code(500);
-    echo json_encode(["status" => false, "message" => "Gagal menyiapkan jadwal kunjungan: " . $conn->error]);
-    exit;
-}
-if ($userId > 0) {
-    $stmt->bind_param("issssisss", $userId, $jenis, $hewan, $tanggal, $sesi, $jumlah, $nama, $hp, $catatan);
-} else {
-    $stmt->bind_param("ssssisss", $jenis, $hewan, $tanggal, $sesi, $jumlah, $nama, $hp, $catatan);
-}
+    if (!$stmt->execute()) {
+        throw new RuntimeException("Gagal menyimpan kunjungan: " . $stmt->error);
+    }
 
-if ($stmt->execute()) {
     $visitId = $conn->insert_id;
-    if ($isAdoptionSurvey) {
-        $legacyVisit = $conn->prepare(
-            "INSERT INTO kunjungan
-                (user_id, hewan_id, nama_pengunjung, no_whatsapp, tanggal_kunjungan,
-                 sesi_jam, jumlah_pengunjung, catatan, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Konfirmasi')"
-        );
-        if (!$legacyVisit) {
-            $conn->rollback();
-            http_response_code(500);
-            echo json_encode(["status" => false, "message" => "Gagal menyiapkan survei adopsi: " . $conn->error]);
-            exit;
-        }
-        $legacyVisit->bind_param(
-            "iissssis",
-            $userId,
-            $petId,
-            $nama,
-            $hp,
-            $dateIso,
-            $sesi,
-            $jumlah,
-            $catatan
-        );
-        if (!$legacyVisit->execute()) {
-            $conn->rollback();
-            http_response_code(500);
-            echo json_encode(["status" => false, "message" => "Gagal menyimpan survei adopsi: " . $legacyVisit->error]);
-            exit;
-        }
-        $adoptionVisitId = $conn->insert_id;
-        $linkStmt = $conn->prepare(
-            "UPDATE kunjungan_shelter SET adoption_visit_id = ? WHERE id = ?"
-        );
-        if (!$linkStmt) {
-            $conn->rollback();
-            http_response_code(500);
-            echo json_encode(["status" => false, "message" => "Gagal menautkan survei adopsi: " . $conn->error]);
-            exit;
-        }
-        $linkStmt->bind_param("ii", $adoptionVisitId, $visitId);
-        if (!$linkStmt->execute()) {
-            $conn->rollback();
-            http_response_code(500);
-            echo json_encode(["status" => false, "message" => "Gagal menyimpan tautan survei adopsi: " . $linkStmt->error]);
-            exit;
-        }
-    }
 
     $judul = "Jadwal Kunjungan Tercatat";
     $pesan = "Kunjungan untuk $hewan pada $tanggal pukul $sesi tercatat dan menunggu konfirmasi shelter.";
     $statusNotif = "Menunggu Konfirmasi";
     if ($userId > 0) {
         $notifStmt = $conn->prepare("INSERT INTO notifikasi (user_id, judul, pesan, status_booking) VALUES (?, ?, ?, ?)");
+        if (!$notifStmt) {
+            throw new RuntimeException("Gagal menyiapkan notifikasi jadwal: " . $conn->error);
+        }
         $notifStmt->bind_param("isss", $userId, $judul, $pesan, $statusNotif);
     } else {
         $notifStmt = $conn->prepare("INSERT INTO notifikasi (judul, pesan, status_booking) VALUES (?, ?, ?)");
+        if (!$notifStmt) {
+            throw new RuntimeException("Gagal menyiapkan notifikasi jadwal: " . $conn->error);
+        }
         $notifStmt->bind_param("sss", $judul, $pesan, $statusNotif);
     }
     if (!$notifStmt->execute()) {
-        $conn->rollback();
-        http_response_code(500);
-        echo json_encode(["status" => false, "message" => "Gagal membuat notifikasi jadwal: " . $notifStmt->error]);
-        exit;
+        throw new RuntimeException("Gagal membuat notifikasi jadwal: " . $notifStmt->error);
     }
-    $conn->commit();
+    if (!$conn->commit()) {
+        throw new RuntimeException("Gagal mengesahkan transaksi jadwal kunjungan: " . $conn->error);
+    }
+
     $response = [
         "status" => true,
         "id" => $visitId,
         "message" => "Jadwal kunjungan berhasil disimpan ke db_pawlie."
     ];
-    if ($adoptionVisitId !== null) {
-        $response["adoption_visit_id"] = $adoptionVisitId;
-    }
     echo json_encode($response, JSON_UNESCAPED_UNICODE);
-} else {
-    $conn->rollback();
+} catch (Throwable $e) {
+    $rollbackMessage = "";
+    try {
+        $conn->rollback();
+    } catch (Throwable $rollbackError) {
+        $rollbackMessage = " Gagal membatalkan transaksi: " . $rollbackError->getMessage();
+    }
     http_response_code(500);
     echo json_encode([
         "status" => false,
-        "message" => "Gagal menyimpan kunjungan: " . $stmt->error
+        "message" => "Gagal menyimpan jadwal kunjungan: " . $e->getMessage() . $rollbackMessage
     ]);
 }

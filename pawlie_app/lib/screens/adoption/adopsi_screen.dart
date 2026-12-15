@@ -365,7 +365,7 @@ class _AdopsiScreenState extends State<AdopsiScreen> {
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
-                      'Sudah survei dan ingin lanjut mengadopsi?',
+                      'Ingin mengajukan adopsi secara online?',
                       style: TextStyle(
                         color: AppTheme.navyPrimary,
                         fontSize: 12.5,

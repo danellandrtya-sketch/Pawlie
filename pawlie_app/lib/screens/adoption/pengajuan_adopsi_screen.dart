@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -10,11 +12,13 @@ import 'invoice_adopsi_screen.dart';
 
 class PengajuanAdopsiScreen extends StatefulWidget {
   final int userId;
+  final Map<String, dynamic>? initialPet;
   final int? visitId;
 
   const PengajuanAdopsiScreen({
     super.key,
     required this.userId,
+    this.initialPet,
     this.visitId,
   });
 
@@ -27,11 +31,14 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
   final _experienceController = TextEditingController();
   final _reasonController = TextEditingController();
 
-  List<Map<String, dynamic>> _surveys = [];
+  List<Map<String, dynamic>> _pets = [];
   List<Map<String, dynamic>> _applications = [];
-  Map<String, dynamic>? _selectedSurvey;
+  Map<String, dynamic>? _selectedPet;
+  PlatformFile? _ktpFile;
+  Uint8List? _ktpBytes;
   String _residence = 'Rumah sendiri';
   String _selectedPaymentMethod = 'QRIS';
+  bool _acceptedHouseholdConsent = false;
   bool _acceptedRequirements = false;
   bool _loading = true;
   bool _submitting = false;
@@ -70,7 +77,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
       if (response.statusCode != 200 ||
           decoded is! Map ||
           decoded['status'] != true ||
-          decoded['surveys'] is! List ||
+          decoded['pets'] is! List ||
           decoded['applications'] is! List) {
         throw Exception(
           decoded is Map
@@ -79,7 +86,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
         );
       }
 
-      final surveys = (decoded['surveys'] as List)
+      final pets = (decoded['pets'] as List)
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
@@ -89,15 +96,19 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
           .toList();
       if (!mounted) return;
       setState(() {
-        _surveys = surveys;
+        _pets = pets;
         _applications = applications;
         _loading = false;
-        if (_selectedSurvey != null) {
-          final selectedVisitId = _selectedSurvey!['visit_id']?.toString();
-          final index = surveys.indexWhere(
-            (item) => item['visit_id']?.toString() == selectedVisitId,
-          );
-          _selectedSurvey = index < 0 ? null : surveys[index];
+        if (_selectedPet != null) {
+          final selectedPetId = _selectedPet!['id']?.toString();
+          final index = pets
+              .indexWhere((item) => item['id']?.toString() == selectedPetId);
+          _selectedPet = index < 0 ? null : pets[index];
+        } else if (widget.initialPet != null) {
+          final initialPetId = widget.initialPet!['id']?.toString();
+          final index =
+              pets.indexWhere((item) => item['id']?.toString() == initialPetId);
+          _selectedPet = index < 0 ? null : pets[index];
         }
       });
     } catch (e) {
@@ -110,9 +121,23 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
   }
 
   Future<void> _submitApplication() async {
-    final survey = _selectedSurvey;
-    if (survey == null || _submitting) return;
+    final pet = _selectedPet;
+    if (pet == null || _submitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_ktpFile == null || _ktpBytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih dokumen KTP sebelum melanjutkan.')),
+      );
+      return;
+    }
+    if (!_acceptedHouseholdConsent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pastikan penghuni rumah menyetujui adopsi ini.'),
+        ),
+      );
+      return;
+    }
     if (!_acceptedRequirements) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -124,21 +149,33 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
 
     setState(() => _submitting = true);
     try {
-      final response = await http
-          .post(
-            Uri.parse('${ApiConfig.baseUrl}/simpan_pengajuan_adopsi.php'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'user_id': widget.userId,
-              'visit_id': survey['visit_id'],
-              'hewan_id': survey['hewan_id'],
-              'status_tempat_tinggal': _residence,
-              'pengalaman_memelihara': _experienceController.text.trim(),
-              'alasan_adopsi': _reasonController.text.trim(),
-              'persyaratan_disetujui': _acceptedRequirements,
-            }),
-          )
-          .timeout(const Duration(seconds: 8));
+      final fields = <String, String>{
+        'user_id': widget.userId.toString(),
+        'hewan_id': pet['id'].toString(),
+        'status_tempat_tinggal': _residence,
+        'pengalaman_memelihara': _experienceController.text.trim(),
+        'alasan_adopsi': _reasonController.text.trim(),
+        'persetujuan_penghuni': 'true',
+        'persyaratan_disetujui': 'true',
+      };
+      if (widget.visitId != null) {
+        fields['visit_id'] = widget.visitId.toString();
+      }
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('${ApiConfig.baseUrl}/simpan_pengajuan_adopsi.php'),
+      )
+        ..fields.addAll(fields)
+        ..files.add(
+          http.MultipartFile.fromBytes(
+            'ktp_file',
+            _ktpBytes!,
+            filename: _ktpFile!.name,
+          ),
+        );
+      final streamedResponse =
+          await request.send().timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamedResponse);
       final decoded = jsonDecode(response.body);
       if (response.statusCode != 200 ||
           decoded is! Map ||
@@ -153,7 +190,10 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
 
       if (!mounted) return;
       setState(() {
-        _selectedSurvey = null;
+        _selectedPet = null;
+        _ktpFile = null;
+        _ktpBytes = null;
+        _acceptedHouseholdConsent = false;
         _acceptedRequirements = false;
         _experienceController.clear();
         _reasonController.clear();
@@ -170,6 +210,43 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal mengirim pengajuan: $e')),
+      );
+    }
+  }
+
+  Future<void> _pickKtpFile() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
+      );
+      if (files.isEmpty) return;
+
+      final file = files.single;
+      final fileSize = await file.length();
+      if (fileSize == null || fileSize <= 0) {
+        throw const FormatException('Ukuran dokumen KTP tidak dapat dibaca.');
+      }
+      if (fileSize > 5 * 1024 * 1024) {
+        throw const FormatException('Ukuran dokumen KTP maksimal 5 MB.');
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) {
+        throw const FormatException('Berkas KTP kosong.');
+      }
+      if (bytes.length > 5 * 1024 * 1024) {
+        throw const FormatException('Ukuran dokumen KTP maksimal 5 MB.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _ktpFile = file;
+        _ktpBytes = bytes;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString().replaceFirst('FormatException: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memilih dokumen KTP: $message')),
       );
     }
   }
@@ -291,12 +368,9 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
     );
   }
 
-  Widget _buildSurveyCard(Map<String, dynamic> survey) {
-    final isEligible = survey['dapat_mengajukan'] == true;
-    final isSelected = _selectedSurvey?['visit_id']?.toString() ==
-        survey['visit_id'].toString();
-    final status = _status(survey, 'status_survei');
-    final petAvailable = survey['status_hewan'] == 'Tersedia';
+  Widget _buildPetCard(Map<String, dynamic> pet) {
+    final isSelected = _selectedPet?['id']?.toString() == pet['id'].toString();
+    final hasActiveApplication = pet['sudah_ada_pengajuan'] == true;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -312,7 +386,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _status(survey, 'nama_hewan'),
+            _status(pet, 'nama'),
             style: const TextStyle(
               color: AppTheme.navyPrimary,
               fontWeight: FontWeight.w700,
@@ -320,63 +394,32 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${_status(survey, 'tanggal_kunjungan')} • ${_status(survey, 'sesi_jam')}',
+            _status(pet, 'kategori'),
             style: const TextStyle(fontSize: 12.5),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Status survei: $status',
-            style: const TextStyle(
-              color: AppTheme.tealActive,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
-            ),
-          ),
           const SizedBox(height: 10),
-          if (isEligible)
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        _selectedSurvey = survey;
-                        _acceptedRequirements = false;
-                      });
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.orangeAction,
-                      foregroundColor: Colors.white,
-                    ),
-                    child: const Text('Saya mau mengadopsi'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () {
-                    if (widget.visitId != null) {
-                      Navigator.pop(context);
-                    } else {
-                      setState(() => _selectedSurvey = null);
-                    }
-                  },
-                  child: const Text('Belum dulu'),
-                ),
-              ],
-            )
-          else
-            Text(
-              !petAvailable
-                  ? 'Hewan ini sudah tidak tersedia.'
-                  : survey['sudah_ada_pengajuan'] == true
-                      ? 'Pengajuan untuk survei ini sudah dikirim.'
-                      : status != 'Selesai Berkunjung'
-                          ? 'Tunggu shelter menyelesaikan survei kunjungan.'
-                          : 'Pengajuan belum dapat dibuat. Hubungi shelter untuk detailnya.',
-              style: const TextStyle(
+          if (hasActiveApplication)
+            const Text(
+              'Pengajuanmu untuk hewan ini masih diproses.',
+              style: TextStyle(
                 color: AppTheme.textMuted,
                 fontSize: 12,
               ),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: () {
+                setState(() {
+                  _selectedPet = pet;
+                  _ktpFile = null;
+                  _ktpBytes = null;
+                  _acceptedHouseholdConsent = false;
+                  _acceptedRequirements = false;
+                });
+              },
+              icon: Icon(isSelected ? Icons.check_circle : Icons.pets_rounded),
+              label:
+                  Text(isSelected ? 'Hewan dipilih' : 'Ajukan adopsi online'),
             ),
         ],
       ),
@@ -484,7 +527,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
   }
 
   Widget _buildRequirementsForm() {
-    final survey = _selectedSurvey!;
+    final pet = _selectedPet!;
     return Card(
       color: Colors.white,
       elevation: 0,
@@ -500,11 +543,12 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _sectionTitle(
-                'Persyaratan & Data Pemohon',
-                subtitle: 'Pengajuan akan ditinjau admin setelah dikirim.',
+                'Formulir Adopsi Online',
+                subtitle:
+                    'Kunjungan shelter tidak wajib. Admin akan meninjau pengajuan dan dokumenmu.',
               ),
               Text(
-                'Hewan: ${_status(survey, 'nama_hewan')}',
+                'Hewan: ${_status(pet, 'nama')}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
@@ -535,15 +579,16 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
               const SizedBox(height: 10),
               TextFormField(
                 controller: _experienceController,
-                maxLength: 100,
-                maxLines: 2,
+                maxLength: 1000,
+                maxLines: 4,
                 decoration: const InputDecoration(
-                  labelText: 'Pengalaman merawat hewan',
-                  hintText: 'Ceritakan pengalaman atau rencana perawatan',
+                  labelText: 'Pengalaman dan hewan lain di rumah',
+                  hintText:
+                      'Ceritakan pengalaman memelihara serta hewan yang tinggal di rumah',
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) => (value == null || value.trim().isEmpty)
-                    ? 'Jelaskan pengalaman atau rencana perawatan'
+                    ? 'Ceritakan pengalaman dan hewan lain di rumah'
                     : null,
               ),
               const SizedBox(height: 10),
@@ -559,15 +604,56 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                     : null,
               ),
               const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _submitting ? null : _pickKtpFile,
+                icon: const Icon(Icons.upload_file_rounded),
+                label: Text(
+                  _ktpFile == null
+                      ? 'Unggah KTP (JPG, PNG, atau PDF)'
+                      : 'Ganti KTP',
+                ),
+              ),
+              if (_ktpFile != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    '${_ktpFile!.name} • ${((_ktpBytes?.length ?? 0) / (1024 * 1024)).toStringAsFixed(2)} MB',
+                    style: const TextStyle(
+                      color: AppTheme.tealActive,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
               const Text(
-                'Sebelum mengirim, pastikan kamu siap memenuhi kebutuhan makan '
-                'dan kesehatan hewan, mendapat persetujuan penghuni rumah/pemilik '
-                'kontrakan, menyediakan tempat yang aman, serta berkomitmen '
-                'merawatnya dan tidak menelantarkan atau memperjualbelikannya.',
+                'Dokumen KTP maksimal 5 MB. File disimpan privat dan hanya dapat dibuka admin yang berwenang.',
+                style: TextStyle(
+                  color: AppTheme.textMuted,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Pastikan tempat tinggal mengizinkan hewan dan seluruh penghuni '
+                'setuju. Adopter bertanggung jawab menyediakan tempat aman, '
+                'makanan, perawatan kesehatan, serta tidak menelantarkan atau '
+                'memperjualbelikan hewan.',
                 style: TextStyle(
                   color: AppTheme.textMuted,
                   fontSize: 12.5,
                   height: 1.4,
+                ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _acceptedHouseholdConsent,
+                onChanged: (value) => setState(
+                  () => _acceptedHouseholdConsent = value ?? false,
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text(
+                  'Saya sudah mendapat izin pemilik tempat tinggal dan persetujuan penghuni rumah.',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
               CheckboxListTile(
@@ -592,13 +678,21 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
                   child: Text(
-                    _submitting ? 'Mengirim...' : 'Kirim pengajuan adopsi',
+                    _submitting ? 'Mengirim...' : 'Kirim pengajuan online',
                   ),
                 ),
               ),
               TextButton(
-                onPressed: () => setState(() => _selectedSurvey = null),
-                child: const Text('Belum dulu'),
+                onPressed: _submitting
+                    ? null
+                    : () => setState(() {
+                          _selectedPet = null;
+                          _ktpFile = null;
+                          _ktpBytes = null;
+                          _acceptedHouseholdConsent = false;
+                          _acceptedRequirements = false;
+                        }),
+                child: const Text('Pilih hewan lain'),
               ),
             ],
           ),
@@ -667,11 +761,11 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                             ),
                             SizedBox(height: 8),
                             Text(
-                              '1. Jadwalkan dan selesaikan survei di shelter.\n'
-                              '2. Isi persyaratan dan kirim pengajuan.\n'
-                              '3. Tunggu tinjauan serta keputusan admin.\n'
-                              '4. Jika disetujui, selesaikan ongkir (jika diantar), '
-                              'lalu tunggu serah terima dan sertifikat.',
+                              '1. Pilih hewan dan kirim formulir adopsi online beserta KTP.\n'
+                              '2. Admin meninjau persyaratan dan memberi keputusan.\n'
+                              '3. Jika disetujui, atur serah terima dan bayar ongkir jika diantar.\n'
+                              '4. Setelah serah terima, sertifikat adopsi tersedia di sini.\n'
+                              'Kunjungan shelter untuk melihat hewan bersifat opsional.',
                               style: TextStyle(
                                 color: AppTheme.textMuted,
                                 fontSize: 12.5,
@@ -699,25 +793,25 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                       ],
                       const SizedBox(height: 18),
                       _sectionTitle(
-                        'Survei adopsi saya',
+                        'Hewan tersedia untuk adopsi online',
                         subtitle:
-                            'Pengajuan hanya dapat dikirim setelah admin menandai survei selesai.',
+                            'Pilih hewan untuk mengisi persyaratan adopsi.',
                       ),
-                      if (_surveys.isEmpty)
+                      if (_pets.isEmpty)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 16),
                           child: Text(
-                            'Belum ada survei adopsi. Buka detail hewan, lalu pilih “Jadwalkan Survei Adopsi”.',
+                            'Saat ini belum ada hewan yang tersedia untuk diajukan.',
                             style: TextStyle(color: AppTheme.textMuted),
                           ),
                         )
                       else
-                        ..._surveys.map(_buildSurveyCard),
-                      if (_selectedSurvey != null) ...[
+                        ..._pets.map(_buildPetCard),
+                      if (_selectedPet != null) ...[
                         const SizedBox(height: 10),
                         _buildRequirementsForm(),
                       ],
-                      if (_applications.isEmpty && _surveys.isEmpty)
+                      if (_applications.isEmpty && _pets.isEmpty)
                         const SizedBox(height: 6),
                     ],
                   ),

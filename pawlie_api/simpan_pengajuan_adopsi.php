@@ -2,30 +2,87 @@
 require_once "koneksi.php";
 require_once "ensure_app_data_columns.php";
 require_once "ensure_notifications_schema.php";
+require_once "private_adoption_storage.php";
 header("Content-Type: application/json; charset=UTF-8");
 
-$input = json_decode(file_get_contents("php://input"), true);
-if (!is_array($input)) {
-    http_response_code(400);
-    echo json_encode(["status" => false, "message" => "Payload JSON tidak valid."]);
+if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST") {
+    header("Allow: POST, OPTIONS");
+    http_response_code(405);
+    echo json_encode(["status" => false, "message" => "Endpoint ini hanya menerima POST."]);
     exit;
+}
+
+$input = $_POST;
+if (!$input) {
+    $decoded = json_decode(file_get_contents("php://input"), true);
+    if (is_array($decoded)) {
+        $input = $decoded;
+    }
 }
 
 $userId = intval($input["user_id"] ?? 0);
-$visitId = intval($input["visit_id"] ?? 0);
 $petId = intval($input["hewan_id"] ?? 0);
+$visitId = intval($input["visit_id"] ?? 0);
 $residence = trim((string)($input["status_tempat_tinggal"] ?? ""));
 $experience = trim((string)($input["pengalaman_memelihara"] ?? ""));
 $reason = trim((string)($input["alasan_adopsi"] ?? ""));
-$requirementsAccepted = ($input["persyaratan_disetujui"] ?? false) === true;
+$householdConsent = filter_var($input["persetujuan_penghuni"] ?? false, FILTER_VALIDATE_BOOLEAN);
+$requirementsAccepted = filter_var($input["persyaratan_disetujui"] ?? false, FILTER_VALIDATE_BOOLEAN);
+$allowedResidences = [
+    "Rumah sendiri",
+    "Rumah keluarga",
+    "Kontrak/kos dengan izin pemilik",
+];
+$experienceLength = preg_match_all('/./us', $experience);
+$reasonLength = preg_match_all('/./us', $reason);
 
-if ($userId <= 0 || $visitId <= 0 || $petId <= 0 ||
-    $residence === "" || $experience === "" || $reason === "" ||
-    !$requirementsAccepted) {
+if ($userId <= 0 || $petId <= 0 ||
+    !in_array($residence, $allowedResidences, true) ||
+    $experience === "" || $experienceLength === false || $experienceLength > 1000 ||
+    $reason === "" || $reasonLength === false || $reasonLength > 2000 ||
+    !$householdConsent || !$requirementsAccepted) {
     http_response_code(400);
-    echo json_encode(["status" => false, "message" => "Lengkapi profil, alasan, dan persetujuan persyaratan adopsi."]);
+    echo json_encode([
+        "status" => false,
+        "message" => "Lengkapi data tempat tinggal, pengalaman, alasan, persetujuan keluarga, dan komitmen adopsi."
+    ]);
     exit;
 }
+
+$ktp = $_FILES["ktp_file"] ?? null;
+if (!is_array($ktp) || ($ktp["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Unggah foto atau PDF KTP sebelum mengirim pengajuan."]);
+    exit;
+}
+if ((int)($ktp["size"] ?? 0) <= 0 || (int)$ktp["size"] > 5 * 1024 * 1024) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Ukuran dokumen KTP maksimal 5 MB."]);
+    exit;
+}
+$temporaryPath = (string)($ktp["tmp_name"] ?? "");
+if ($temporaryPath === "" || !is_uploaded_file($temporaryPath)) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Berkas KTP tidak valid."]);
+    exit;
+}
+
+$fileInfo = new finfo(FILEINFO_MIME_TYPE);
+$mimeType = $fileInfo->file($temporaryPath);
+$allowedMimeTypes = [
+    "image/jpeg" => "jpg",
+    "image/png" => "png",
+    "application/pdf" => "pdf",
+];
+if (!is_string($mimeType) || !isset($allowedMimeTypes[$mimeType])) {
+    http_response_code(400);
+    echo json_encode(["status" => false, "message" => "Format KTP harus JPG, PNG, atau PDF."]);
+    exit;
+}
+
+$documentToken = bin2hex(random_bytes(24)) . "." . $allowedMimeTypes[$mimeType];
+$statusCode = 500;
+$documentMoved = false;
 
 try {
     ensureAppDataColumns($conn, "pengajuan_adopsi");
@@ -33,49 +90,71 @@ try {
     ensureAppDataColumns($conn, "kunjungan_shelter");
     ensureLegacyAdoptionSurveyRecords($conn);
     ensureNotificationsSchema($conn);
+    $storageDirectory = getPrivateAdoptionStorageDirectory();
+
     $conn->begin_transaction();
 
-    $visitStmt = $conn->prepare(
-        "SELECT k.id, k.status, k.hewan_id, h.status AS status_hewan
-         FROM kunjungan k
-         INNER JOIN hewan h ON h.id = k.hewan_id
-         WHERE k.id = ? AND k.user_id = ?
-         FOR UPDATE"
-    );
-    if (!$visitStmt) {
-        throw new RuntimeException("Gagal menyiapkan validasi survei: " . $conn->error);
+    $userStmt = $conn->prepare("SELECT id FROM users WHERE id = ? LIMIT 1 FOR UPDATE");
+    if (!$userStmt) {
+        throw new RuntimeException("Gagal memeriksa akun pemohon: " . $conn->error);
     }
-    $visitStmt->bind_param("ii", $visitId, $userId);
-    if (!$visitStmt->execute()) {
-        throw new RuntimeException("Gagal memeriksa survei adopsi: " . $visitStmt->error);
+    $userStmt->bind_param("i", $userId);
+    if (!$userStmt->execute()) {
+        throw new RuntimeException("Gagal memeriksa akun pemohon: " . $userStmt->error);
     }
-    $visit = $visitStmt->get_result()->fetch_assoc();
-    if (!$visit || (int)$visit["hewan_id"] !== $petId ||
-        $visit["status"] !== "Selesai Berkunjung" ||
-        $visit["status_hewan"] !== "Tersedia") {
-        $conn->rollback();
-        http_response_code(409);
-        echo json_encode(["status" => false, "message" => "Survei untuk hewan ini harus selesai dan hewan harus masih tersedia sebelum mengajukan adopsi."]);
-        exit;
+    $userResult = $userStmt->get_result();
+    $userExists = $userResult && $userResult->num_rows > 0;
+    if ($userResult) $userResult->free();
+    if (!$userExists) {
+        $statusCode = 401;
+        throw new RuntimeException("Akun tidak ditemukan. Silakan masuk kembali.");
     }
 
-    $existingStmt = $conn->prepare("SELECT id FROM pengajuan_adopsi WHERE kunjungan_id = ? LIMIT 1");
-    $existingStmt->bind_param("i", $visitId);
-    if (!$existingStmt->execute()) {
-        throw new RuntimeException("Gagal memeriksa pengajuan sebelumnya: " . $existingStmt->error);
+    $petStmt = $conn->prepare(
+        "SELECT id FROM hewan WHERE id = ? AND status = 'Tersedia' LIMIT 1 FOR UPDATE"
+    );
+    if (!$petStmt) {
+        throw new RuntimeException("Gagal memeriksa hewan: " . $conn->error);
     }
-    if ($existingStmt->get_result()->num_rows > 0) {
-        $conn->rollback();
-        http_response_code(409);
-        echo json_encode(["status" => false, "message" => "Survei ini sudah memiliki pengajuan adopsi."]);
-        exit;
+    $petStmt->bind_param("i", $petId);
+    if (!$petStmt->execute()) {
+        throw new RuntimeException("Gagal memeriksa ketersediaan hewan: " . $petStmt->error);
+    }
+    $petResult = $petStmt->get_result();
+    $petAvailable = $petResult && $petResult->num_rows > 0;
+    if ($petResult) $petResult->free();
+    if (!$petAvailable) {
+        $statusCode = 409;
+        throw new RuntimeException("Hewan ini sudah tidak tersedia untuk adopsi.");
+    }
+
+    if ($visitId > 0) {
+        $visitStmt = $conn->prepare(
+            "SELECT id FROM kunjungan
+             WHERE id = ? AND user_id = ? AND hewan_id = ? AND status = 'Selesai Berkunjung'
+             LIMIT 1 FOR UPDATE"
+        );
+        if (!$visitStmt) {
+            throw new RuntimeException("Gagal memeriksa riwayat kunjungan: " . $conn->error);
+        }
+        $visitStmt->bind_param("iii", $visitId, $userId, $petId);
+        if (!$visitStmt->execute()) {
+            throw new RuntimeException("Gagal membaca riwayat kunjungan: " . $visitStmt->error);
+        }
+        $visitResult = $visitStmt->get_result();
+        $validVisit = $visitResult && $visitResult->num_rows > 0;
+        if ($visitResult) $visitResult->free();
+        if (!$validVisit) {
+            $statusCode = 409;
+            throw new RuntimeException("Kunjungan fisik terkait belum selesai atau tidak cocok dengan hewan.");
+        }
     }
 
     $activeApplicationStmt = $conn->prepare(
         "SELECT id FROM pengajuan_adopsi
          WHERE user_id = ? AND hewan_id = ?
            AND status IN ('Menunggu Tinjauan', 'Disetujui')
-         LIMIT 1"
+         LIMIT 1 FOR UPDATE"
     );
     if (!$activeApplicationStmt) {
         throw new RuntimeException("Gagal memeriksa pengajuan aktif: " . $conn->error);
@@ -84,30 +163,74 @@ try {
     if (!$activeApplicationStmt->execute()) {
         throw new RuntimeException("Gagal memeriksa pengajuan aktif: " . $activeApplicationStmt->error);
     }
-    if ($activeApplicationStmt->get_result()->num_rows > 0) {
-        $conn->rollback();
-        http_response_code(409);
-        echo json_encode(["status" => false, "message" => "Kamu sudah memiliki pengajuan aktif untuk hewan ini."]);
-        exit;
+    $activeResult = $activeApplicationStmt->get_result();
+    $hasActiveApplication = $activeResult && $activeResult->num_rows > 0;
+    if ($activeResult) $activeResult->free();
+    if ($hasActiveApplication) {
+        $statusCode = 409;
+        throw new RuntimeException("Kamu sudah memiliki pengajuan aktif untuk hewan ini.");
     }
 
-    $insertStmt = $conn->prepare(
-        "INSERT INTO pengajuan_adopsi
-            (kunjungan_id, user_id, hewan_id, status_tempat_tinggal,
-             pengalaman_memelihara, alasan_adopsi, status, status_pembayaran)
-         VALUES (?, ?, ?, ?, ?, ?, 'Menunggu Tinjauan', 'Belum Ditentukan')"
-    );
-    if (!$insertStmt) {
-        throw new RuntimeException("Gagal menyiapkan pengajuan adopsi: " . $conn->error);
+    $destination = $storageDirectory . DIRECTORY_SEPARATOR . $documentToken;
+    if (!move_uploaded_file($temporaryPath, $destination)) {
+        throw new RuntimeException("Gagal menyimpan dokumen KTP secara privat.");
     }
-    $insertStmt->bind_param("iiisss", $visitId, $userId, $petId, $residence, $experience, $reason);
+    $documentMoved = true;
+
+    if ($visitId > 0) {
+        $insertStmt = $conn->prepare(
+            "INSERT INTO pengajuan_adopsi
+                (kunjungan_id, user_id, hewan_id, status_tempat_tinggal,
+                 pengalaman_memelihara, alasan_adopsi, ktp_file_token, ktp_mime_type,
+                 persetujuan_penghuni, status, status_pembayaran)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tinjauan', 'Belum Ditentukan')"
+        );
+        if (!$insertStmt) {
+            throw new RuntimeException("Gagal menyiapkan pengajuan adopsi: " . $conn->error);
+        }
+        $insertStmt->bind_param(
+            "iiisssssi",
+            $visitId,
+            $userId,
+            $petId,
+            $residence,
+            $experience,
+            $reason,
+            $documentToken,
+            $mimeType,
+            $householdConsent
+        );
+    } else {
+        $insertStmt = $conn->prepare(
+            "INSERT INTO pengajuan_adopsi
+                (kunjungan_id, user_id, hewan_id, status_tempat_tinggal,
+                 pengalaman_memelihara, alasan_adopsi, ktp_file_token, ktp_mime_type,
+                 persetujuan_penghuni, status, status_pembayaran)
+             VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tinjauan', 'Belum Ditentukan')"
+        );
+        if (!$insertStmt) {
+            throw new RuntimeException("Gagal menyiapkan pengajuan adopsi: " . $conn->error);
+        }
+        $insertStmt->bind_param(
+            "iisssssi",
+            $userId,
+            $petId,
+            $residence,
+            $experience,
+            $reason,
+            $documentToken,
+            $mimeType,
+            $householdConsent
+        );
+    }
+
     if (!$insertStmt->execute()) {
         throw new RuntimeException("Gagal menyimpan pengajuan adopsi: " . $insertStmt->error);
     }
     $applicationId = (int)$conn->insert_id;
 
     $title = "Pengajuan Adopsi Diterima";
-    $message = "Pengajuan adopsi telah diterima dan menunggu tinjauan shelter.";
+    $message = "Pengajuan adopsi online telah diterima dan menunggu tinjauan shelter.";
     $status = "Menunggu Tinjauan";
     $notification = $conn->prepare(
         "INSERT INTO notifikasi (user_id, judul, pesan, status_booking) VALUES (?, ?, ?, ?)"
@@ -119,15 +242,22 @@ try {
     if (!$notification->execute()) {
         throw new RuntimeException("Gagal membuat notifikasi: " . $notification->error);
     }
+    if (!$conn->commit()) {
+        throw new RuntimeException("Gagal mengesahkan pengajuan adopsi: " . $conn->error);
+    }
 
-    $conn->commit();
     echo json_encode([
         "status" => true,
         "id" => $applicationId,
-        "message" => "Pengajuan adopsi berhasil dikirim dan menunggu tinjauan shelter.",
+        "message" => "Pengajuan adopsi online berhasil dikirim dan menunggu tinjauan shelter.",
     ], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     $conn->rollback();
-    http_response_code(500);
-    echo json_encode(["status" => false, "message" => $e->getMessage()]);
+    if ($documentMoved && isset($destination) && is_file($destination)) {
+        if (!unlink($destination)) {
+            error_log("Gagal menghapus dokumen KTP dari pengajuan yang gagal: " . $destination);
+        }
+    }
+    http_response_code($statusCode);
+    echo json_encode(["status" => false, "message" => $e->getMessage()], JSON_UNESCAPED_UNICODE);
 }

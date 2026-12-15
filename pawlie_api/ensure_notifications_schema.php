@@ -20,6 +20,7 @@ function ensureNotificationsSchema(mysqli $conn): void
         "user_id" => "INT NULL",
         "booking_id" => "INT NULL",
         "status_booking" => "VARCHAR(50) NOT NULL DEFAULT 'Dikonfirmasi'",
+        "is_read" => "TINYINT(1) NOT NULL DEFAULT 0",
     ];
 
     foreach ($definitions as $column => $definition) {

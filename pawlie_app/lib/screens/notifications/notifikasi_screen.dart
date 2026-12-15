@@ -61,33 +61,42 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
       final res = await http
           .get(Uri.parse(_apiUrl))
           .timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map &&
-            decoded['status'] == true &&
-            decoded['data'] is List) {
-          final list = (decoded['data'] as List<dynamic>)
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList();
-          if (!mounted) return;
-          setState(() {
-            _items = list;
-            _loading = false;
-            _error = null;
-          });
-          return;
-        }
+      final decoded = res.body.isEmpty ? null : jsonDecode(res.body);
+      if (res.statusCode != 200) {
+        throw Exception(
+          decoded is Map
+              ? (decoded['message'] ??
+                      'Server mengembalikan HTTP ${res.statusCode}')
+                  .toString()
+              : 'Server mengembalikan HTTP ${res.statusCode}',
+        );
       }
+      if (decoded is! Map ||
+          decoded['status'] != true ||
+          decoded['data'] is! List) {
+        throw Exception(
+          decoded is Map
+              ? (decoded['message'] ?? 'Format respons notifikasi tidak valid')
+                  .toString()
+              : 'Respons notifikasi kosong atau tidak valid',
+        );
+      }
+
+      final list = (decoded['data'] as List<dynamic>)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       if (!mounted) return;
       setState(() {
-        _error = 'Gagal memuat notifikasi dari server.';
+        _items = list;
         _loading = false;
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
+      final message = e.toString().replaceFirst('Exception: ', '');
       setState(() {
-        _error = 'Tidak dapat terhubung ke server notifikasi: $e';
+        _error = 'Gagal memuat notifikasi: $message';
         _loading = false;
       });
     } finally {
