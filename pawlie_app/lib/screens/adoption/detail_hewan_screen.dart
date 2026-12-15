@@ -24,54 +24,61 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
   Widget _buildPetImage(
     String fotoUrl,
     IconData fallbackIcon, {
-    double height = 210,
     double iconSize = 72,
   }) {
     final clean = fotoUrl.trim();
     if (clean.startsWith('http://') || clean.startsWith('https://')) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Image.network(
-          clean,
-          width: double.infinity,
-          height: height,
-          fit: BoxFit.cover,
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return SizedBox(
-              height: height,
-              child: const Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            );
-          },
-          errorBuilder: (_, __, ___) => SizedBox(
-            height: height,
-            child: Center(
-              child: Icon(
-                fallbackIcon,
-                size: iconSize,
-                color: AppTheme.navyPrimary,
-              ),
-            ),
+      return Image.network(
+        clean,
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return const Center(
+            child: CircularProgressIndicator(strokeWidth: 2),
+          );
+        },
+        errorBuilder: (_, __, ___) => Center(
+          child: Icon(
+            fallbackIcon,
+            size: iconSize,
+            color: AppTheme.navyPrimary,
           ),
         ),
       );
     }
 
-    return SizedBox(
-      height: height,
-      child: Center(
-        child: Icon(
-          fallbackIcon,
-          size: iconSize,
-          color: AppTheme.navyPrimary,
-        ),
+    return Center(
+      child: Icon(
+        fallbackIcon,
+        size: iconSize,
+        color: AppTheme.navyPrimary,
       ),
     );
   }
 
+  List<String> _petPhotoUrls(Map<String, dynamic> pet) {
+    final candidates = <String>[];
+    final rawPhotos = pet['fotos'];
+    if (rawPhotos is Iterable && rawPhotos is! String) {
+      candidates.addAll(rawPhotos.map((photo) => photo.toString()));
+    }
+
+    final rawPhoto = pet['foto'];
+    if (rawPhoto is String) {
+      candidates.addAll(rawPhoto.split(RegExp(r'[|,]')));
+    }
+
+    return candidates
+        .map((photo) => photo.trim())
+        .where((photo) => photo.isNotEmpty)
+        .toSet()
+        .toList();
+  }
+
   bool _isFavorite = false;
+  int _currentPhotoIndex = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +93,7 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
     final bool isVaccinated = pet['sudah_vaksin'] == true;
     final bool isSterilized = pet['sudah_steril'] == true;
     final bool isMale = gender.toLowerCase().contains('jantan');
+    final photoUrls = _petPhotoUrls(pet);
     final IconData icon = (pet['icon'] as IconData?) ??
         (kategori.toLowerCase().contains('kucing')
             ? Icons.cruelty_free_rounded
@@ -108,73 +116,116 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              children: [
-                Container(
-                  height: 220,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: AppTheme.badgeSoftBlue,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: _buildPetImage(
-                    (pet['foto'] ?? '').toString(),
-                    icon,
-                    height: 220,
-                    iconSize: 92,
-                  ),
-                ),
-                Positioned(
-                  left: 12,
-                  bottom: 12,
-                  child: InkWell(
-                    onTap: () => setState(() => _isFavorite = !_isFavorite),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceWhite.withValues(alpha: 0.92),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        _isFavorite ? Icons.favorite : Icons.favorite_border,
-                        size: 20,
-                        color: _isFavorite
-                            ? AppTheme.orangeAction
-                            : AppTheme.navyPrimary,
-                      ),
+            AspectRatio(
+              key: const ValueKey('pet-photo-gallery'),
+              aspectRatio: 4 / 5,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: photoUrls.isEmpty
+                          ? Container(
+                              color: AppTheme.badgeSoftBlue,
+                              child: _buildPetImage('', icon, iconSize: 92),
+                            )
+                          : PageView.builder(
+                              itemCount: photoUrls.length,
+                              onPageChanged: (index) {
+                                setState(() => _currentPhotoIndex = index);
+                              },
+                              itemBuilder: (context, index) => Container(
+                                color: AppTheme.badgeSoftBlue,
+                                child: _buildPetImage(
+                                  photoUrls[index],
+                                  icon,
+                                  iconSize: 92,
+                                ),
+                              ),
+                            ),
                     ),
                   ),
-                ),
-                Positioned(
-                  right: 12,
-                  bottom: 12,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceWhite.withValues(alpha: 0.92),
+                  Positioned(
+                    left: 12,
+                    bottom: 12,
+                    child: InkWell(
+                      onTap: () => setState(() => _isFavorite = !_isFavorite),
                       borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceWhite.withValues(alpha: 0.92),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _isFavorite ? Icons.favorite : Icons.favorite_border,
+                          size: 20,
+                          color: _isFavorite
+                              ? AppTheme.orangeAction
+                              : AppTheme.navyPrimary,
+                        ),
+                      ),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.near_me_rounded,
-                            size: 13, color: AppTheme.navyPrimary),
-                        SizedBox(width: 4),
-                        Text(
-                          'Wonokromo, Surabaya',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.navyPrimary,
+                  ),
+                  if (photoUrls.length > 1)
+                    Positioned(
+                      bottom: 13,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                AppTheme.surfaceWhite.withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${_currentPhotoIndex + 1} / ${photoUrls.length}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.navyPrimary,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceWhite.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.near_me_rounded,
+                              size: 13, color: AppTheme.navyPrimary),
+                          SizedBox(width: 4),
+                          Text(
+                            'Wonokromo, Surabaya',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.navyPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             Row(

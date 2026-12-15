@@ -26,6 +26,8 @@ $visitId = intval($input["visit_id"] ?? 0);
 $residence = trim((string)($input["status_tempat_tinggal"] ?? ""));
 $experience = trim((string)($input["pengalaman_memelihara"] ?? ""));
 $reason = trim((string)($input["alasan_adopsi"] ?? ""));
+$handoverMethod = trim((string)($input["metode_serah_terima"] ?? ""));
+$deliveryAddress = trim((string)($input["alamat_pengantaran"] ?? ""));
 $householdConsent = filter_var($input["persetujuan_penghuni"] ?? false, FILTER_VALIDATE_BOOLEAN);
 $requirementsAccepted = filter_var($input["persyaratan_disetujui"] ?? false, FILTER_VALIDATE_BOOLEAN);
 $allowedResidences = [
@@ -35,18 +37,26 @@ $allowedResidences = [
 ];
 $experienceLength = preg_match_all('/./us', $experience);
 $reasonLength = preg_match_all('/./us', $reason);
+$deliveryAddressLength = preg_match_all('/./us', $deliveryAddress);
+$allowedHandoverMethods = ["Ambil di Shelter", "Diantar ke Rumah"];
 
 if ($userId <= 0 || $petId <= 0 ||
     !in_array($residence, $allowedResidences, true) ||
+    !in_array($handoverMethod, $allowedHandoverMethods, true) ||
     $experience === "" || $experienceLength === false || $experienceLength > 1000 ||
     $reason === "" || $reasonLength === false || $reasonLength > 2000 ||
+    $deliveryAddressLength === false || $deliveryAddressLength > 1000 ||
+    ($handoverMethod === "Diantar ke Rumah" && $deliveryAddress === "") ||
     !$householdConsent || !$requirementsAccepted) {
     http_response_code(400);
     echo json_encode([
         "status" => false,
-        "message" => "Lengkapi data tempat tinggal, pengalaman, alasan, persetujuan keluarga, dan komitmen adopsi."
+        "message" => "Lengkapi data tempat tinggal, pengalaman, alasan, persetujuan penghuni, komitmen, metode serah terima, dan alamat jika diantar."
     ]);
     exit;
+}
+if ($handoverMethod === "Ambil di Shelter") {
+    $deliveryAddress = "";
 }
 
 $ktp = $_FILES["ktp_file"] ?? null;
@@ -182,14 +192,15 @@ try {
             "INSERT INTO pengajuan_adopsi
                 (kunjungan_id, user_id, hewan_id, status_tempat_tinggal,
                  pengalaman_memelihara, alasan_adopsi, ktp_file_token, ktp_mime_type,
-                 persetujuan_penghuni, status, status_pembayaran)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tinjauan', 'Belum Ditentukan')"
+                 persetujuan_penghuni, metode_serah_terima, alamat_pengantaran,
+                 status, status_pembayaran)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tinjauan', 'Belum Ditentukan')"
         );
         if (!$insertStmt) {
             throw new RuntimeException("Gagal menyiapkan pengajuan adopsi: " . $conn->error);
         }
         $insertStmt->bind_param(
-            "iiisssssi",
+            "iiisssssiss",
             $visitId,
             $userId,
             $petId,
@@ -198,21 +209,24 @@ try {
             $reason,
             $documentToken,
             $mimeType,
-            $householdConsent
+            $householdConsent,
+            $handoverMethod,
+            $deliveryAddress
         );
     } else {
         $insertStmt = $conn->prepare(
             "INSERT INTO pengajuan_adopsi
                 (kunjungan_id, user_id, hewan_id, status_tempat_tinggal,
                  pengalaman_memelihara, alasan_adopsi, ktp_file_token, ktp_mime_type,
-                 persetujuan_penghuni, status, status_pembayaran)
-             VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tinjauan', 'Belum Ditentukan')"
+                 persetujuan_penghuni, metode_serah_terima, alamat_pengantaran,
+                 status, status_pembayaran)
+             VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tinjauan', 'Belum Ditentukan')"
         );
         if (!$insertStmt) {
             throw new RuntimeException("Gagal menyiapkan pengajuan adopsi: " . $conn->error);
         }
         $insertStmt->bind_param(
-            "iisssssi",
+            "iisssssiss",
             $userId,
             $petId,
             $residence,
@@ -220,7 +234,9 @@ try {
             $reason,
             $documentToken,
             $mimeType,
-            $householdConsent
+            $householdConsent,
+            $handoverMethod,
+            $deliveryAddress
         );
     }
 

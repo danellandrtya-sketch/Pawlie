@@ -49,13 +49,17 @@ melalui panel admin. Dokumen KTP disimpan di luar web root menggunakan
 `PAWLIE_PRIVATE_UPLOAD_DIR` (disarankan menunjuk ke direktori privat yang
 memiliki akses terbatas).
 
-Checkout tersedia setelah admin menyetujui pengajuan dan mengatur serah terima.
-Tidak ada biaya adopsi tetap; hanya ongkir jika hewan diantar. Pengambilan di
-shelter gratis. Invoice tersedia setelah pembayaran ongkir simulasi (atau
-persetujuan tanpa ongkir), sedangkan sertifikat digital muncul setelah admin
-menyelesaikan serah terima. Admin juga dapat mencatat adopsi yang dilakukan
-langsung di shelter; hewan akan ditandai teradopsi. Pembayaran aplikasi masih
-simulasi, bukan transaksi sungguhan.
+Pada formulir, pemohon memilih pengantaran atau pengambilan di shelter; alamat
+lengkap diisi pemohon jika memilih pengantaran. Pilihan dapat diubah selama
+pengajuan masih menunggu tinjauan dengan konfirmasi kata sandi saat ini. Admin
+meninjau dan menyetujui pengajuan, mengonfirmasi ongkir pengantaran, serta
+menentukan tanggal dan waktu serah terima. Tidak ada biaya adopsi tetap;
+pengambilan di shelter tanpa ongkir.
+Invoice tersedia setelah pembayaran ongkir simulasi (atau persetujuan tanpa
+ongkir), sedangkan sertifikat digital muncul setelah admin menyelesaikan serah
+terima. Admin juga dapat mencatat adopsi yang dilakukan langsung di shelter;
+hewan akan ditandai teradopsi. Pembayaran aplikasi masih simulasi, bukan
+transaksi sungguhan.
 
 ## Pembayaran
 

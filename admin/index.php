@@ -303,10 +303,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $id = intval($_POST["id"] ?? 0);
         $status = trim($_POST["status"] ?? "");
         $adminNote = trim($_POST["catatan_admin"] ?? "");
-        $handoverMethod = trim($_POST["metode_serah_terima"] ?? "");
         $handoverDate = trim($_POST["tanggal_serah_terima"] ?? "");
         $handoverSlot = trim($_POST["sesi_serah_terima"] ?? "");
-        $deliveryAddress = trim($_POST["alamat_pengantaran"] ?? "");
         $shippingFee = max(0, intval($_POST["ongkir"] ?? 0));
         $allowedStatuses = ["Menunggu Tinjauan", "Disetujui", "Ditolak", "Selesai"];
         if ($id <= 0 || !in_array($status, $allowedStatuses, true)) {
@@ -314,22 +312,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             exit;
         }
         if (in_array($status, ["Disetujui", "Selesai"], true) &&
-            !in_array($handoverMethod, ["Ambil di Shelter", "Diantar ke Rumah"], true)) {
-            header("Location: index.php?tab=adopsi&err=" . urlencode("Pilih metode serah terima sebelum menyetujui adopsi."));
-            exit;
-        }
-        if (in_array($status, ["Disetujui", "Selesai"], true) &&
             ($handoverDate === "" || $handoverSlot === "")) {
             header("Location: index.php?tab=adopsi&err=" . urlencode("Tanggal dan sesi serah terima wajib diisi saat menyetujui adopsi."));
             exit;
-        }
-        if ($handoverMethod === "Diantar ke Rumah" && $deliveryAddress === "") {
-            header("Location: index.php?tab=adopsi&err=" . urlencode("Alamat pengantaran wajib diisi."));
-            exit;
-        }
-        if ($handoverMethod === "Ambil di Shelter") {
-            $shippingFee = 0;
-            $deliveryAddress = "";
         }
 
         try {
@@ -347,6 +332,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $adoption = $application ? $application->fetch_assoc() : null;
             if (!$adoption) {
                 throw new RuntimeException("Pengajuan adopsi tidak ditemukan.");
+            }
+            $handoverMethod = trim((string)($adoption["metode_serah_terima"] ?? ""));
+            $deliveryAddress = trim((string)($adoption["alamat_pengantaran"] ?? ""));
+            if (in_array($status, ["Disetujui", "Selesai"], true)) {
+                if (!in_array($handoverMethod, ["Ambil di Shelter", "Diantar ke Rumah"], true)) {
+                    throw new RuntimeException("Pemohon belum memilih metode serah terima.");
+                }
+                if ($handoverMethod === "Diantar ke Rumah" && $deliveryAddress === "") {
+                    throw new RuntimeException("Alamat pengiriman belum diisi oleh pemohon.");
+                }
+                if ($handoverMethod === "Ambil di Shelter") {
+                    $shippingFee = 0;
+                    $deliveryAddress = "";
+                }
             }
             if ($adoption["status"] === "Selesai" && $status !== "Selesai") {
                 throw new RuntimeException("Adopsi yang sudah selesai tidak dapat dibuka kembali.");
@@ -413,26 +412,22 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 ? ($adoption["tanggal_selesai"] ?: date("Y-m-d"))
                 : null;
 
-            $handoverMethodValue = $handoverMethod !== "" ? $handoverMethod : null;
             $handoverDateValue = $handoverDate !== "" ? $handoverDate : null;
             $handoverSlotValue = $handoverSlot !== "" ? $handoverSlot : null;
-            $deliveryAddressValue = $deliveryAddress !== "" ? $deliveryAddress : null;
             $updateStmt = $conn->prepare(
                 "UPDATE pengajuan_adopsi
-                 SET status = ?, catatan_admin = ?, metode_serah_terima = ?,
-                     tanggal_serah_terima = ?, sesi_serah_terima = ?, alamat_pengantaran = ?,
-                 ongkir = ?, status_pembayaran = ?, invoice_number = ?, nomor_sertifikat = ?,
+                 SET status = ?, catatan_admin = ?, tanggal_serah_terima = ?,
+                     sesi_serah_terima = ?, ongkir = ?, status_pembayaran = ?,
+                     invoice_number = ?, nomor_sertifikat = ?,
                  tanggal_selesai = ?
                  WHERE id = ?"
             );
             $updateStmt->bind_param(
-                "ssssssissssi",
+                "ssssissssi",
                 $status,
                 $adminNote,
-                $handoverMethodValue,
                 $handoverDateValue,
                 $handoverSlotValue,
-                $deliveryAddressValue,
                 $shippingFee,
                 $paymentStatus,
                 $invoiceNumber,
@@ -1378,6 +1373,7 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
         </div>
         <div class="card card-main p-4">
           <h5 class="fw-bold mb-3">Pengajuan Adopsi dari Pengguna</h5>
+          <p class="text-muted small">Pemohon memilih metode serah terima dan mengisi alamat pengiriman. Admin meninjau pengajuan, mengonfirmasi ongkir, lalu menentukan tanggal serta sesi serah terima.</p>
           <div class="table-responsive">
             <table class="table align-middle">
               <thead class="table-light">
@@ -1386,7 +1382,7 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
                   <th>Pemohon</th>
                   <th>Hewan & Kunjungan</th>
                   <th>Profil & Alasan</th>
-                  <th>Serah Terima</th>
+                  <th>Pilihan & Jadwal Serah Terima</th>
                   <th>Keputusan Admin</th>
                 </tr>
               </thead>
@@ -1437,12 +1433,18 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
                         <?php endif; ?>
                       </td>
                       <td class="small" style="min-width: 170px;">
-                        <div><?= htmlspecialchars($a["metode_serah_terima"] ?? "Belum ditentukan") ?></div>
+                        <div><strong>Pilihan pemohon:</strong> <?= htmlspecialchars($a["metode_serah_terima"] ?? "Belum dipilih") ?></div>
+                        <?php if (empty($a["metode_serah_terima"])): ?>
+                          <div class="text-warning">Pemohon perlu melengkapi pilihan serah terima di halaman Proses Adopsi sebelum pengajuan disetujui.</div>
+                        <?php endif; ?>
+                        <?php if (($a["metode_serah_terima"] ?? "") === "Diantar ke Rumah" && empty($a["alamat_pengantaran"])): ?>
+                          <div class="text-danger">Alamat pengiriman belum diisi pemohon.</div>
+                        <?php endif; ?>
                         <?php if (!empty($a["tanggal_serah_terima"])): ?>
-                          <div><?= htmlspecialchars($a["tanggal_serah_terima"]) ?> · <?= htmlspecialchars($a["sesi_serah_terima"] ?? "-") ?></div>
+                          <div><strong>Jadwal admin:</strong> <?= htmlspecialchars($a["tanggal_serah_terima"]) ?> · <?= htmlspecialchars($a["sesi_serah_terima"] ?? "-") ?></div>
                         <?php endif; ?>
                         <?php if (!empty($a["alamat_pengantaran"])): ?>
-                          <div class="text-muted text-break"><?= nl2br(htmlspecialchars($a["alamat_pengantaran"])) ?></div>
+                          <div class="text-muted text-break"><strong>Alamat dari pemohon:</strong> <?= nl2br(htmlspecialchars($a["alamat_pengantaran"])) ?></div>
                         <?php endif; ?>
                         <?php if ((int)($a["ongkir"] ?? 0) > 0): ?>
                           <div>Ongkir: <?= formatRupiah($a["ongkir"]) ?> · <?= htmlspecialchars($a["metode_bayar_ongkir"] ?? "-") ?></div>
@@ -1459,18 +1461,13 @@ $adminUser = $_SESSION["pawlie_admin_user"] ?? "admin";
                               </option>
                             <?php endforeach; ?>
                           </select>
-                          <select name="metode_serah_terima" class="form-select form-select-sm">
-                            <option value="">Pilih serah terima saat disetujui</option>
-                            <?php foreach (["Ambil di Shelter", "Diantar ke Rumah"] as $metodeSerahTerima): ?>
-                              <option value="<?= htmlspecialchars($metodeSerahTerima) ?>" <?= ($a["metode_serah_terima"] ?? "") === $metodeSerahTerima ? "selected" : "" ?>>
-                                <?= htmlspecialchars($metodeSerahTerima) ?>
-                              </option>
-                            <?php endforeach; ?>
-                          </select>
-                          <input type="date" name="tanggal_serah_terima" class="form-control form-control-sm" value="<?= htmlspecialchars($a["tanggal_serah_terima"] ?? "") ?>" aria-label="Tanggal serah terima">
+                          <input type="date" name="tanggal_serah_terima" class="form-control form-control-sm" value="<?= htmlspecialchars($a["tanggal_serah_terima"] ?? "") ?>" aria-label="Tanggal serah terima" title="Admin menentukan tanggal serah terima">
                           <input type="text" name="sesi_serah_terima" class="form-control form-control-sm" value="<?= htmlspecialchars($a["sesi_serah_terima"] ?? "") ?>" placeholder="Jam serah terima">
-                          <textarea name="alamat_pengantaran" class="form-control form-control-sm" rows="2" placeholder="Alamat jika diantar"><?= htmlspecialchars($a["alamat_pengantaran"] ?? "") ?></textarea>
-                          <input type="number" min="0" name="ongkir" class="form-control form-control-sm" value="<?= (int)($a["ongkir"] ?? 0) ?>" placeholder="Ongkir (Rp)">
+                          <?php if (($a["metode_serah_terima"] ?? "") === "Diantar ke Rumah"): ?>
+                            <input type="number" min="0" name="ongkir" class="form-control form-control-sm" value="<?= (int)($a["ongkir"] ?? 0) ?>" placeholder="Konfirmasi ongkir (Rp)">
+                          <?php else: ?>
+                            <input type="hidden" name="ongkir" value="0">
+                          <?php endif; ?>
                           <div class="small text-muted">
                             Pembayaran: <?= htmlspecialchars($a["status_pembayaran"] ?? "Belum Ditentukan") ?>
                             <?php if (!empty($a["invoice_number"])): ?>

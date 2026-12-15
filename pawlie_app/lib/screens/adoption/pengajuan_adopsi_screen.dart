@@ -30,6 +30,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
   final _formKey = GlobalKey<FormState>();
   final _experienceController = TextEditingController();
   final _reasonController = TextEditingController();
+  final _deliveryAddressController = TextEditingController();
 
   List<Map<String, dynamic>> _pets = [];
   List<Map<String, dynamic>> _applications = [];
@@ -37,6 +38,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
   PlatformFile? _ktpFile;
   Uint8List? _ktpBytes;
   String _residence = 'Rumah sendiri';
+  String? _handoverMethod;
   String _selectedPaymentMethod = 'QRIS';
   bool _acceptedHouseholdConsent = false;
   bool _acceptedRequirements = false;
@@ -54,6 +56,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
   void dispose() {
     _experienceController.dispose();
     _reasonController.dispose();
+    _deliveryAddressController.dispose();
     super.dispose();
   }
 
@@ -146,6 +149,20 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
       );
       return;
     }
+    final handoverMethod = _handoverMethod;
+    if (handoverMethod == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih metode serah terima.')),
+      );
+      return;
+    }
+    if (handoverMethod == 'Diantar ke Rumah' &&
+        _deliveryAddressController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Alamat pengiriman wajib diisi.')),
+      );
+      return;
+    }
 
     setState(() => _submitting = true);
     try {
@@ -157,6 +174,10 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
         'alasan_adopsi': _reasonController.text.trim(),
         'persetujuan_penghuni': 'true',
         'persyaratan_disetujui': 'true',
+        'metode_serah_terima': handoverMethod,
+        'alamat_pengantaran': handoverMethod == 'Diantar ke Rumah'
+            ? _deliveryAddressController.text.trim()
+            : '',
       };
       if (widget.visitId != null) {
         fields['visit_id'] = widget.visitId.toString();
@@ -187,30 +208,204 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
               : 'Respons server tidak valid',
         );
       }
-
-      if (!mounted) return;
-      setState(() {
-        _selectedPet = null;
-        _ktpFile = null;
-        _ktpBytes = null;
-        _acceptedHouseholdConsent = false;
-        _acceptedRequirements = false;
-        _experienceController.clear();
-        _reasonController.clear();
-        _submitting = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pengajuan terkirim dan menunggu tinjauan shelter.'),
-        ),
-      );
-      await _loadAdoptionData();
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal mengirim pengajuan: $e')),
       );
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _selectedPet = null;
+      _ktpFile = null;
+      _ktpBytes = null;
+      _acceptedHouseholdConsent = false;
+      _acceptedRequirements = false;
+      _handoverMethod = null;
+      _deliveryAddressController.clear();
+      _experienceController.clear();
+      _reasonController.clear();
+      _submitting = false;
+    });
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(
+          Icons.check_circle_rounded,
+          size: 52,
+          color: AppTheme.tealActive,
+        ),
+        title: const Text('Berhasil diajukan'),
+        content: Text(
+          'Pengajuan adopsi ${pet['nama'] ?? 'hewan ini'} berhasil dikirim '
+          'dan sedang menunggu tinjauan shelter.',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
+    if (mounted) await _loadAdoptionData();
+  }
+
+  Future<void> _updatePendingHandover(
+    Map<String, dynamic> application,
+  ) async {
+    final applicationId =
+        int.tryParse(application['id']?.toString() ?? '') ?? 0;
+    if (applicationId <= 0 || _submitting) return;
+
+    final formKey = GlobalKey<FormState>();
+    final addressController = TextEditingController(
+      text: _status(application, 'alamat_pengantaran') == '-'
+          ? ''
+          : _status(application, 'alamat_pengantaran'),
+    );
+    final passwordController = TextEditingController();
+    final currentMethod = _status(application, 'metode_serah_terima');
+    String? method = currentMethod == 'Diantar ke Rumah' ||
+            currentMethod == 'Ambil di Shelter'
+        ? currentMethod
+        : null;
+
+    try {
+      final preference = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Pilihan serah terima'),
+            content: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(method),
+                    initialValue: method,
+                    decoration: const InputDecoration(
+                      labelText: 'Metode serah terima',
+                    ),
+                    hint: const Text('Pilih metode serah terima'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'Ambil di Shelter',
+                        child: Text('Ambil di Shelter'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'Diantar ke Rumah',
+                        child: Text('Diantar ke Rumah'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setDialogState(() {
+                        method = value;
+                        if (value == 'Ambil di Shelter') {
+                          addressController.clear();
+                        }
+                      });
+                    },
+                    validator: (value) =>
+                        value == null ? 'Pilih metode serah terima' : null,
+                  ),
+                  if (method == 'Diantar ke Rumah')
+                    TextFormField(
+                      controller: addressController,
+                      maxLength: 500,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Alamat pengiriman',
+                      ),
+                      validator: (value) =>
+                          (value == null || value.trim().isEmpty)
+                              ? 'Alamat pengiriman wajib diisi'
+                              : null,
+                    ),
+                  TextFormField(
+                    controller: passwordController,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Kata sandi saat ini',
+                    ),
+                    validator: (value) => (value ?? '').isEmpty
+                        ? 'Masukkan kata sandi untuk mengonfirmasi perubahan'
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Batal'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  if (!(formKey.currentState?.validate() ?? false)) return;
+                  final selectedMethod = method;
+                  if (selectedMethod == null) return;
+                  Navigator.pop(dialogContext, {
+                    'metode_serah_terima': selectedMethod,
+                    'alamat_pengantaran': selectedMethod == 'Diantar ke Rumah'
+                        ? addressController.text.trim()
+                        : '',
+                    'current_password': passwordController.text,
+                  });
+                },
+                child: const Text('Simpan'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (preference == null) return;
+
+      setState(() => _submitting = true);
+      final response = await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/update_pengajuan_pengiriman.php'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'user_id': widget.userId,
+              'application_id': applicationId,
+              ...preference,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode != 200 ||
+          decoded is! Map ||
+          decoded['status'] != true) {
+        throw Exception(
+          decoded is Map
+              ? (decoded['message'] ?? 'Pilihan serah terima gagal diperbarui')
+                  .toString()
+              : 'Respons server tidak valid',
+        );
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilihan serah terima diperbarui.')),
+      );
+      await _loadAdoptionData();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memperbarui pilihan: $message')),
+      );
+    } finally {
+      addressController.dispose();
+      passwordController.dispose();
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -413,6 +608,8 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                   _selectedPet = pet;
                   _ktpFile = null;
                   _ktpBytes = null;
+                  _handoverMethod = null;
+                  _deliveryAddressController.clear();
                   _acceptedHouseholdConsent = false;
                   _acceptedRequirements = false;
                 });
@@ -429,6 +626,8 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
   Widget _buildApplicationCard(Map<String, dynamic> application) {
     final status = _status(application, 'status');
     final paymentStatus = _status(application, 'status_pembayaran');
+    final handoverMethod = _status(application, 'metode_serah_terima');
+    final deliveryAddress = _status(application, 'alamat_pengantaran');
     final amount = int.tryParse(application['ongkir']?.toString() ?? '') ?? 0;
     final isApproved = status == 'Disetujui' || status == 'Selesai';
     final isPaid = paymentStatus == 'Lunas';
@@ -456,12 +655,36 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
           const SizedBox(height: 6),
           Text('Pengajuan: $status'),
           Text('Pembayaran: $paymentStatus'),
+          Text(
+            handoverMethod == '-'
+                ? 'Pilihan serah terima belum diisi'
+                : 'Pilihan serah terima: $handoverMethod',
+          ),
+          if (deliveryAddress != '-')
+            Text(
+              'Alamat pengiriman: $deliveryAddress',
+              style: const TextStyle(fontSize: 12),
+            ),
+          if (status == 'Menunggu Tinjauan')
+            TextButton.icon(
+              onPressed: _submitting
+                  ? null
+                  : () => _updatePendingHandover(application),
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: Text(
+                handoverMethod == '-'
+                    ? 'Lengkapi pilihan serah terima'
+                    : 'Ubah pilihan serah terima',
+              ),
+            ),
           if (isApproved) ...[
             const SizedBox(height: 4),
             Text(
               amount > 0
                   ? 'Ongkir: ${_rupiah(amount)}'
-                  : 'Tanpa biaya adopsi/ongkir (ambil di shelter)',
+                  : handoverMethod == 'Diantar ke Rumah'
+                      ? 'Ongkir tidak dikenakan'
+                      : 'Tanpa biaya adopsi/ongkir (ambil di shelter)',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             if (_status(application, 'tanggal_serah_terima') != '-')
@@ -602,6 +825,80 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                 validator: (value) => (value == null || value.trim().isEmpty)
                     ? 'Alasan adopsi wajib diisi'
                     : null,
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey(_handoverMethod),
+                initialValue: _handoverMethod,
+                decoration: const InputDecoration(
+                  labelText: 'Metode serah terima',
+                  border: OutlineInputBorder(),
+                ),
+                hint: const Text('Pilih metode serah terima'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'Ambil di Shelter',
+                    child: Text('Ambil di Shelter'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Diantar ke Rumah',
+                    child: Text('Diantar ke Rumah'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _handoverMethod = value;
+                    if (value == 'Ambil di Shelter') {
+                      _deliveryAddressController.clear();
+                    }
+                  });
+                },
+                validator: (value) =>
+                    value == null ? 'Pilih metode serah terima' : null,
+              ),
+              if (_handoverMethod == 'Diantar ke Rumah') ...[
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _deliveryAddressController,
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Alamat pengiriman',
+                    hintText: 'Masukkan alamat lengkap untuk pengantaran',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => (value == null || value.trim().isEmpty)
+                      ? 'Alamat pengiriman wajib diisi'
+                      : null,
+                ),
+              ] else if (_handoverMethod == 'Ambil di Shelter') ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Kamu mengambil hewan langsung di shelter; tidak ada ongkir.',
+                  style: TextStyle(
+                    color: AppTheme.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Pilih metode serah terima untuk melanjutkan.',
+                  style: TextStyle(
+                    color: AppTheme.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              const Text(
+                'Shelter akan menentukan ongkir (jika diantar) dan menjadwalkan tanggal serta waktu serah terima setelah pengajuan ditinjau.',
+                style: TextStyle(
+                  color: AppTheme.textMuted,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -763,8 +1060,9 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                             Text(
                               '1. Pilih hewan dan kirim formulir adopsi online beserta KTP.\n'
                               '2. Admin meninjau persyaratan dan memberi keputusan.\n'
-                              '3. Jika disetujui, atur serah terima dan bayar ongkir jika diantar.\n'
-                              '4. Setelah serah terima, sertifikat adopsi tersedia di sini.\n'
+                              '3. Pilih diantar atau ambil di shelter; alamat diisi jika diantar.\n'
+                              '4. Admin meninjau pengajuan, mengonfirmasi ongkir, dan mengatur jadwal serah terima.\n'
+                              '5. Setelah serah terima, sertifikat adopsi tersedia di sini.\n'
                               'Kunjungan shelter untuk melihat hewan bersifat opsional.',
                               style: TextStyle(
                                 color: AppTheme.textMuted,
@@ -775,7 +1073,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                             SizedBox(height: 8),
                             Text(
                               'Tidak ada biaya adopsi tetap. Yang dibayar hanya '
-                              'ongkir jika admin mengatur pengantaran. QRIS di '
+                              'ongkir jika memilih diantar. QRIS di '
                               'aplikasi masih simulasi.',
                               style: TextStyle(
                                 color: AppTheme.orangeAction,

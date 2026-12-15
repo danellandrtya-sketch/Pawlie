@@ -110,6 +110,13 @@ class InvoiceAdopsiScreen extends StatelessWidget {
                   label: 'Metode serah terima',
                   value: (application['metode_serah_terima'] ?? '-').toString(),
                 ),
+                if ((application['metode_serah_terima'] ?? '').toString() ==
+                    'Diantar ke Rumah')
+                  _InvoiceRow(
+                    label: 'Alamat pengiriman',
+                    value:
+                        (application['alamat_pengantaran'] ?? '-').toString(),
+                  ),
                 _InvoiceRow(
                   label: 'Tanggal serah terima',
                   value:
