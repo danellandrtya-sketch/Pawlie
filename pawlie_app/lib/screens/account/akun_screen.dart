@@ -134,8 +134,18 @@ class AkunScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.navyPrimary,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      AppTheme.badgeSoftBlue,
+                      AppTheme.bgSoftBlueBottom,
+                    ],
+                  ),
                   borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppTheme.surfaceWhite.withValues(alpha: 0.9),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,15 +153,19 @@ class AkunScreen extends StatelessWidget {
                     const Text(
                       'Masuk untuk Akses Penuh',
                       style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
+                        color: AppTheme.navyPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
                       ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
                       'Simpan jadwal kunjungan shelter, pengajuan adopsi, dan riwayat donasimu.',
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                      style: TextStyle(
+                        color: AppTheme.textDark,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     Row(
@@ -167,10 +181,10 @@ class AkunScreen extends StatelessWidget {
                               );
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.orangeAction,
+                              backgroundColor: AppTheme.navyPrimary,
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(24),
+                                borderRadius: BorderRadius.circular(16),
                               ),
                             ),
                             child: const Text('Masuk'),
@@ -188,10 +202,12 @@ class AkunScreen extends StatelessWidget {
                               );
                             },
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white54),
+                              foregroundColor: AppTheme.navyPrimary,
+                              side: const BorderSide(
+                                color: Color(0xFFD8CAD4),
+                              ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(24),
+                                borderRadius: BorderRadius.circular(16),
                               ),
                             ),
                             child: const Text('Daftar'),

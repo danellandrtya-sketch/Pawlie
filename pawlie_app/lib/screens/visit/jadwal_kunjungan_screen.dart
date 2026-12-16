@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/api_config.dart';
+import '../../core/app_theme.dart';
 
 class JadwalKunjunganScreen extends StatefulWidget {
   final int? userId;
@@ -17,10 +18,10 @@ class JadwalKunjunganScreen extends StatefulWidget {
 }
 
 class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
-  static const Color _navy = Color(0xFF16294A);
-  static const Color _orange = Color(0xFFF97316);
-  static const Color _bgSoft = Color(0xFFF4F7FB);
-  static const Color _borderSoft = Color(0xFFE3EAF4);
+  static const Color _navy = AppTheme.navyPrimary;
+  static const Color _orange = AppTheme.orangeAction;
+  static const Color _bgSoft = AppTheme.bgSoftBlueTop;
+  static const Color _borderSoft = AppTheme.borderSoft;
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -239,7 +240,7 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
                       decoration: BoxDecoration(
                         color: _bgSoft,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: _borderSoft),
+                        border: Border.all(color: AppTheme.borderSoft),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -253,7 +254,7 @@ class _JadwalKunjunganScreenState extends State<JadwalKunjunganScreen> {
                                 _formatDateId(_selectedDate),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
-                                  color: _navy,
+                                  color: AppTheme.navyPrimary,
                                   fontSize: 14,
                                 ),
                               ),
@@ -580,7 +581,7 @@ class _SectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE3EAF4)),
+        border: Border.all(color: AppTheme.borderSoft),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -589,7 +590,7 @@ class _SectionCard extends StatelessWidget {
             title,
             style: const TextStyle(
               fontWeight: FontWeight.w700,
-              color: Color(0xFF16294A),
+              color: AppTheme.navyPrimary,
               fontSize: 14.5,
             ),
           ),
@@ -617,14 +618,14 @@ class _CounterBtn extends StatelessWidget {
         height: 34,
         decoration: BoxDecoration(
           color:
-              onTap != null ? const Color(0xFFF4F7FB) : const Color(0x0A000000),
+              onTap != null ? AppTheme.bgSoftBlueTop : const Color(0x0A000000),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFE3EAF4)),
+          border: Border.all(color: AppTheme.borderSoft),
         ),
         child: Icon(
           icon,
           size: 18,
-          color: onTap != null ? const Color(0xFF16294A) : Colors.black26,
+          color: onTap != null ? AppTheme.navyPrimary : Colors.black26,
         ),
       ),
     );
@@ -650,7 +651,7 @@ class _SummaryRow extends StatelessWidget {
             value,
             style: const TextStyle(
               fontWeight: FontWeight.w700,
-              color: Color(0xFF16294A),
+              color: AppTheme.navyPrimary,
               fontSize: 13,
             ),
           ),

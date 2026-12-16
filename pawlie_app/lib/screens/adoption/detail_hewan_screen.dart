@@ -302,8 +302,8 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                 const _TagPill(
                   icon: Icons.sentiment_satisfied_alt_rounded,
                   label: 'Ramah & Jinak',
-                  bgColor: Color(0xFFE7F7EE),
-                  fgColor: Color(0xFF1F7A4C),
+                  bgColor: AppTheme.badgeSoftGreen,
+                  fgColor: AppTheme.badgeTextGreen,
                 ),
                 _TagPill(
                   icon: Icons.verified_rounded,
@@ -314,14 +314,14 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                 const _TagPill(
                   icon: Icons.bolt_rounded,
                   label: 'Aktif & Adaptif',
-                  bgColor: Color(0xFFFFF6E0),
-                  fgColor: Color(0xFF9C6B00),
+                  bgColor: AppTheme.badgeSoftYellow,
+                  fgColor: AppTheme.badgeTextYellow,
                 ),
                 _TagPill(
                   icon: Icons.health_and_safety_rounded,
                   label: isSterilized ? 'Sudah Steril' : 'Belum Steril',
-                  bgColor: const Color(0xFFFDECEF),
-                  fgColor: const Color(0xFF9E2A47),
+                  bgColor: AppTheme.badgeSoftPink,
+                  fgColor: AppTheme.badgeTextPink,
                 ),
               ],
             ),
@@ -466,7 +466,7 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE7F7EE),
+                          color: AppTheme.badgeSoftGreen,
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: const Text(
@@ -474,7 +474,7 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1F7A4C),
+                            color: AppTheme.badgeTextGreen,
                           ),
                         ),
                       ),
@@ -604,7 +604,7 @@ class _DetailHewanScreenState extends State<DetailHewanScreen> {
                         }
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.orangeAction,
+                        backgroundColor: AppTheme.navyPrimary,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(24),

@@ -19,6 +19,12 @@ menjalankan Laragon:
 flutter run --dart-define=API_BASE_URL=http://<IP-KOMPUTER>/pawlie/pawlie_api
 ```
 
+Saat menjalankan di Chrome, pastikan Apache dan MySQL Laragon aktif. Foto
+hewan di `pawlie_api/uploads/hewan` memakai aturan CORS pada `.htaccess`;
+Apache harus mengaktifkan `mod_headers` dan mengizinkan `.htaccess` di folder
+proyek. Beranda dan katalog mengambil data hewan serta foto dari database yang
+sama.
+
 ## Panel admin
 
 Dengan Apache dan MySQL Laragon aktif, buka `http://localhost/pawlie/admin/`.

@@ -574,7 +574,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isSelected ? AppTheme.orangeAction : const Color(0xFFE3EAF4),
+          color: isSelected ? AppTheme.navyPrimary : AppTheme.borderSoft,
         ),
       ),
       child: Column(
@@ -640,7 +640,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE3EAF4)),
+        border: Border.all(color: AppTheme.borderSoft),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -726,7 +726,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                   icon: const Icon(Icons.qr_code_2_rounded),
                   label: Text('Bayar ongkir ${_rupiah(amount)}'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.orangeAction,
+                    backgroundColor: AppTheme.navyPrimary,
                     foregroundColor: Colors.white,
                   ),
                 ),
@@ -756,7 +756,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE3EAF4)),
+        side: const BorderSide(color: AppTheme.borderSoft),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -970,7 +970,7 @@ class _PengajuanAdopsiScreenState extends State<PengajuanAdopsiScreen> {
                 child: ElevatedButton(
                   onPressed: _submitting ? null : _submitApplication,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.orangeAction,
+                    backgroundColor: AppTheme.navyPrimary,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),

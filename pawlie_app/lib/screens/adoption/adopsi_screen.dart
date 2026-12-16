@@ -296,7 +296,7 @@ class _AdopsiScreenState extends State<AdopsiScreen> {
                         Navigator.pop(context);
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.orangeAction,
+                        backgroundColor: AppTheme.navyPrimary,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(24),
@@ -457,7 +457,7 @@ class _AdopsiScreenState extends State<AdopsiScreen> {
                       _selectedBreed = 'Semua';
                     });
                   },
-                  selectedColor: AppTheme.orangeAction,
+                  selectedColor: AppTheme.navyPrimary,
                   backgroundColor: AppTheme.surfaceWhite,
                   labelStyle: TextStyle(
                     fontSize: 12.5,
@@ -548,8 +548,7 @@ class _AdopsiScreenState extends State<AdopsiScreen> {
                                             pet['foto'],
                                           ),
                                           fallbackIcon: Icons.pets_rounded,
-                                          fallbackColor:
-                                              const Color(0xFF16294A),
+                                          fallbackColor: AppTheme.navyPrimary,
                                           width: 84,
                                           height: 114,
                                           radius: 16,

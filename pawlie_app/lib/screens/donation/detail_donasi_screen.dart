@@ -408,7 +408,7 @@ class _DetailDonasiScreenState extends State<DetailDonasiScreen> {
                     child: ElevatedButton(
                       onPressed: _isSubmitting ? null : _submitDonation,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.orangeAction,
+                        backgroundColor: AppTheme.navyPrimary,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(24),

@@ -173,7 +173,7 @@ class _PerawatanScreenState extends State<PerawatanScreen> {
                   label: Text(cat),
                   selected: active,
                   onSelected: (_) => setState(() => _selectedCategory = cat),
-                  selectedColor: AppTheme.orangeAction,
+                  selectedColor: AppTheme.navyPrimary,
                   backgroundColor: AppTheme.surfaceWhite,
                   labelStyle: TextStyle(
                     fontSize: 12.5,

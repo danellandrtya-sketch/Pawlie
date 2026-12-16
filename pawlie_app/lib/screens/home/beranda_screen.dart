@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/api_config.dart';
 import '../../core/app_theme.dart';
-import '../detail/detail_hewan_buddy_screen.dart';
+import '../../widgets/pet_photo_widgets.dart';
+import '../adoption/detail_hewan_screen.dart';
 import '../notifications/notifikasi_screen.dart';
 
 class BerandaScreen extends StatelessWidget {
@@ -133,42 +134,70 @@ class BerandaScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: AppTheme.navyPrimary,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      AppTheme.badgeSoftBlue,
+                      AppTheme.bgSoftBlueBottom,
+                    ],
+                  ),
                   borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: AppTheme.surfaceWhite.withValues(alpha: 0.9),
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
                   children: [
-                    const Text(
-                      'Adopsi Bertanggung Jawab',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Kenali calon hewan adopsimu langsung di Shelter Wonokromo, Surabaya.',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    ElevatedButton(
-                      onPressed: () => onSwitchTab(1),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.orangeAction,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
+                    Positioned(
+                      right: -42,
+                      bottom: -62,
+                      child: Container(
+                        width: 150,
+                        height: 150,
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceWhite.withValues(alpha: 0.4),
+                          shape: BoxShape.circle,
                         ),
                       ),
-                      child: const Text(
-                        'Lihat Hewan Siap Adopsi',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Adopsi Bertanggung Jawab',
+                          style: TextStyle(
+                            color: AppTheme.navyPrimary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Kenali calon sahabatmu langsung di Shelter Wonokromo, Surabaya.',
+                          style: TextStyle(
+                            color: AppTheme.textDark,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        ElevatedButton(
+                          onPressed: () => onSwitchTab(1),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.navyPrimary,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          child: const Text(
+                            'Lihat Hewan Siap Adopsi',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -217,37 +246,9 @@ class BerandaScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _PetPreviewCard(
-                      nama: 'Buddy',
-                      info: 'Golden Retriever • 2 Thn',
-                      status: 'Sudah Vaksin',
-                      icon: Icons.pets,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => DetailHewanBuddyScreen(
-                              isGuest: isGuest,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _PetPreviewCard(
-                      nama: 'Mochi',
-                      info: 'Domestic Tabby • 1 Thn',
-                      status: 'Sudah Steril',
-                      icon: Icons.pets_outlined,
-                      onTap: () => onSwitchTab(1),
-                    ),
-                  ),
-                ],
+              _FeaturedPetsPreview(
+                isGuest: isGuest,
+                userId: userId,
               ),
               const SizedBox(height: 22),
               Row(
@@ -562,23 +563,143 @@ class _QuickActionItem extends StatelessWidget {
   }
 }
 
-class _PetPreviewCard extends StatelessWidget {
-  final String nama;
-  final String info;
-  final String status;
-  final IconData icon;
-  final VoidCallback onTap;
+class _FeaturedPetsPreview extends StatefulWidget {
+  final bool isGuest;
+  final int? userId;
 
-  const _PetPreviewCard({
-    required this.nama,
-    required this.info,
-    required this.status,
-    required this.icon,
-    required this.onTap,
-  });
+  const _FeaturedPetsPreview({required this.isGuest, required this.userId});
+
+  @override
+  State<_FeaturedPetsPreview> createState() => _FeaturedPetsPreviewState();
+}
+
+class _FeaturedPetsPreviewState extends State<_FeaturedPetsPreview> {
+  late Future<List<Map<String, dynamic>>> _petsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _petsFuture = _loadPets();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadPets() async {
+    final response = await http
+        .get(Uri.parse('${ApiConfig.baseUrl}/get_hewan.php'))
+        .timeout(const Duration(seconds: 10));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 200 ||
+        decoded is! Map ||
+        decoded['status'] != true ||
+        decoded['data'] is! List) {
+      throw Exception(
+        decoded is Map
+            ? (decoded['message'] ?? 'Gagal memuat hewan').toString()
+            : 'Respons data hewan tidak valid',
+      );
+    }
+
+    return (decoded['data'] as List)
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where((pet) {
+          final status = (pet['status'] ?? '').toString().toLowerCase();
+          return status != 'teradopsi' && status != 'tidak tersedia';
+        })
+        .take(2)
+        .toList();
+  }
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _petsFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const SizedBox(
+            height: 180,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return SizedBox(
+            height: 180,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Hewan belum dapat dimuat.',
+                    style: TextStyle(color: AppTheme.textMuted),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _petsFuture = _loadPets());
+                    },
+                    child: const Text('Coba lagi'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        final pets = snapshot.data ?? const <Map<String, dynamic>>[];
+        if (pets.isEmpty) {
+          return const SizedBox(
+            height: 120,
+            child: Center(
+              child: Text(
+                'Belum ada hewan tersedia saat ini.',
+                style: TextStyle(color: AppTheme.textMuted),
+              ),
+            ),
+          );
+        }
+
+        return Row(
+          children: [
+            for (var index = 0; index < pets.length; index++) ...[
+              if (index > 0) const SizedBox(width: 12),
+              Expanded(
+                child: _PetPreviewCard(
+                  pet: pets[index],
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => DetailHewanScreen(
+                          pet: pets[index],
+                          isGuest: widget.isGuest,
+                          userId: widget.userId,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PetPreviewCard extends StatelessWidget {
+  final Map<String, dynamic> pet;
+  final VoidCallback onTap;
+
+  const _PetPreviewCard({required this.pet, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = extractPetPhotos(pet['fotos'], pet['foto']);
+    final photoUrl = photos.isEmpty ? null : photos.first;
+    final icon =
+        (pet['kategori'] ?? '').toString().toLowerCase().contains('kucing')
+            ? Icons.cruelty_free_rounded
+            : Icons.pets_rounded;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -591,18 +712,30 @@ class _PetPreviewCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 90,
-              width: double.infinity,
-              decoration: BoxDecoration(
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                height: 90,
+                width: double.infinity,
                 color: AppTheme.badgeSoftBlue,
-                borderRadius: BorderRadius.circular(14),
+                child: photoUrl == null
+                    ? Icon(icon, size: 40, color: AppTheme.navyPrimary)
+                    : Image.network(
+                        photoUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Icon(
+                          icon,
+                          size: 40,
+                          color: AppTheme.navyPrimary,
+                        ),
+                      ),
               ),
-              child: Icon(icon, size: 40, color: AppTheme.navyPrimary),
             ),
             const SizedBox(height: 10),
             Text(
-              nama,
+              (pet['nama'] ?? 'Hewan').toString(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 14.5,
@@ -610,7 +743,9 @@ class _PetPreviewCard extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              info,
+              '${pet['ras'] ?? pet['kategori'] ?? '-'} • ${pet['usia'] ?? '-'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11.5,
                 color: AppTheme.textMuted,
@@ -624,7 +759,7 @@ class _PetPreviewCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                status,
+                (pet['status'] ?? 'Tersedia').toString(),
                 style: const TextStyle(
                   fontSize: 10.5,
                   color: AppTheme.tealActive,

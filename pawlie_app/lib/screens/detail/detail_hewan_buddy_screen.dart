@@ -71,7 +71,8 @@ class DetailHewanBuddyScreen extends StatelessWidget {
             const SizedBox(height: 6),
             const Text(
               'Buddy ramah, aktif, dan mudah beradaptasi dengan orang baru. Cocok untuk rumah dengan halaman atau waktu bermain rutin.',
-              style: TextStyle(fontSize: 13.5, height: 1.5, color: AppTheme.textDark),
+              style: TextStyle(
+                  fontSize: 13.5, height: 1.5, color: AppTheme.textDark),
             ),
             const SizedBox(height: 18),
             Container(
@@ -126,7 +127,7 @@ class DetailHewanBuddyScreen extends StatelessWidget {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.orangeAction,
+                  backgroundColor: AppTheme.navyPrimary,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(28),

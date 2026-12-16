@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../core/app_theme.dart';
 import '../models/user_session.dart';
 import 'account/akun_screen.dart';
 import 'adoption/adopsi_screen.dart';
@@ -79,38 +78,33 @@ class _MainNavigationState extends State<MainNavigation> {
         index: _currentIndex,
         children: _pages,
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: AppTheme.tealActive,
-        unselectedItemColor: AppTheme.textMuted,
-        selectedFontSize: 11,
-        unselectedFontSize: 11,
-        items: const [
-          BottomNavigationBarItem(
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (index) => setState(() => _currentIndex = index),
+        destinations: const [
+          NavigationDestination(
             icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
+            selectedIcon: Icon(Icons.home_rounded),
             label: 'Beranda',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.pets_outlined),
-            activeIcon: Icon(Icons.pets),
+            selectedIcon: Icon(Icons.pets_rounded),
             label: 'Adopsi',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.medical_services_outlined),
-            activeIcon: Icon(Icons.medical_services),
+            selectedIcon: Icon(Icons.medical_services_rounded),
             label: 'Perawatan',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.volunteer_activism_outlined),
-            activeIcon: Icon(Icons.volunteer_activism),
+            selectedIcon: Icon(Icons.volunteer_activism_rounded),
             label: 'Donasi',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
+            selectedIcon: Icon(Icons.person_rounded),
             label: 'Akun',
           ),
         ],

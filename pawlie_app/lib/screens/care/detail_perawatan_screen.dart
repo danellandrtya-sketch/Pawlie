@@ -532,7 +532,7 @@ class _DetailPerawatanScreenState extends State<DetailPerawatanScreen> {
                     child: ElevatedButton(
                       onPressed: _isSubmitting ? null : _submitBooking,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.orangeAction,
+                        backgroundColor: AppTheme.navyPrimary,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(24),

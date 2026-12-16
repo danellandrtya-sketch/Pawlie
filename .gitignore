@@ -15,6 +15,9 @@
 
 # Runtime uploads
 /pawlie_api/uploads/*
+!/pawlie_api/uploads/hewan/
+/pawlie_api/uploads/hewan/*
+!/pawlie_api/uploads/hewan/.htaccess
 
 # Editor and operating-system files
 .DS_Store

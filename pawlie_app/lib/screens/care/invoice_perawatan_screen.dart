@@ -69,7 +69,7 @@ class InvoicePerawatanScreen extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF5E9),
+                  color: AppTheme.badgeSoftYellow,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(

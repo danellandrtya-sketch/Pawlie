@@ -161,7 +161,7 @@ class _DummyPaymentCheckoutState extends State<_DummyPaymentCheckout> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF5E9),
+                  color: AppTheme.badgeSoftYellow,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(
@@ -279,7 +279,7 @@ class _DummyPaymentCheckoutState extends State<_DummyPaymentCheckout> {
                 child: ElevatedButton(
                   onPressed: _isExpired || _checking ? null : _checkPayment,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.orangeAction,
+                    backgroundColor: AppTheme.navyPrimary,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(24),

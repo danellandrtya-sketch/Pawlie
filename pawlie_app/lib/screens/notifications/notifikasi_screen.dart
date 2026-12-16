@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/api_config.dart';
+import '../../core/app_theme.dart';
 
 class NotifikasiScreen extends StatefulWidget {
   final int? userId;
@@ -14,10 +15,10 @@ class NotifikasiScreen extends StatefulWidget {
 }
 
 class _NotifikasiScreenState extends State<NotifikasiScreen> {
-  static const Color _navy = Color(0xFF16294A);
-  static const Color _orange = Color(0xFFF97316);
-  static const Color _bgSoft = Color(0xFFF4F7FB);
-  static const Color _borderSoft = Color(0xFFE3EAF4);
+  static const Color _navy = AppTheme.navyPrimary;
+  static const Color _orange = AppTheme.orangeAction;
+  static const Color _bgSoft = AppTheme.bgSoftBlueTop;
+  static const Color _borderSoft = AppTheme.borderSoft;
 
   bool _loading = true;
   bool _refreshing = false;
